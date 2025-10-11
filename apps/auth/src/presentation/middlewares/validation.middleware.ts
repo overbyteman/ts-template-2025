@@ -28,7 +28,7 @@ export const validationMiddleware = async (ctx: Context, next: Next) => {
       );
     }
 
-    if (next) await next();
+    await next();
   } catch (error) {
     ctx.set.status = 400;
     return ResponseUtil.error(

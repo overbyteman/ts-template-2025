@@ -1,3 +1,5 @@
+import { serverConfig as envServerConfig, securityConfig, developmentConfig } from './env.config';
+
 export interface ServerConfig {
   port: number;
   host: string;
@@ -12,14 +14,14 @@ export interface ServerConfig {
 }
 
 export const serverConfig: ServerConfig = {
-  port: parseInt(process.env.PORT || '3001'),
-  host: process.env.HOST || '0.0.0.0',
+  port: envServerConfig.port,
+  host: envServerConfig.host,
   cors: {
-    origin: process.env.CORS_ORIGIN?.split(',') || ['http://localhost:3000'],
+    origin: securityConfig.corsAllowedOrigins,
     credentials: true
   },
   swagger: {
-    enabled: process.env.SWAGGER_ENABLED !== 'false',
+    enabled: developmentConfig.enableSwagger,
     path: '/swagger'
   }
 };

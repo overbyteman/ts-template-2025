@@ -8,11 +8,15 @@ import { TokenGenerator } from '../domain/interfaces/token-generator.interface';
 import { AuthRepository } from '../domain/interfaces/auth-repository.interface';
 import { authConfig } from './config/auth.config';
 import { MemoryCacheService, CacheService } from './cache/memory-cache';
+import { UserCacheService, MemoryUserCacheService } from './cache/user-cache';
+import { CachedAuthRepository } from './repositories/cached-auth-repository';
+import { CachedTokenGenerator } from './auth/cached-token-generator';
 import { ConsoleLogger, Logger } from './logging/logger';
+import { PinoLogger } from './logging/pino-logger';
 import { EmailValidatorImpl, EmailValidator } from './validation/email-validator';
 import { InMemoryEventBus, EventBus } from './events/event-bus';
-import { ConsoleNotificationService, NotificationService } from './notifications/notification-service';
-import { ConsoleAuditLogger, AuditLogger } from './audit/audit-log';
+import { ConsoleNotificationService, EmailNotificationService, NotificationService } from './notifications/notification-service';
+import { ConsoleAuditLogger, DatabaseAuditLogger, AuditLogger } from './audit/audit-log';
 
 export class Container {
   private static instance: Container;
@@ -22,6 +26,7 @@ export class Container {
   private _authService: AuthService | null = null;
   private _authHandler: AuthHandler | null = null;
   private _cacheService: CacheService | null = null;
+  private _userCacheService: UserCacheService | null = null;
   private _logger: Logger | null = null;
   private _emailValidator: EmailValidator | null = null;
   private _eventBus: EventBus | null = null;
@@ -46,18 +51,22 @@ export class Container {
 
   get tokenGenerator(): TokenGenerator {
     if (!this._tokenGenerator) {
-      this._tokenGenerator = new JwtTokenGenerator(
+      // Use cached token generator for better performance
+      const jwtGenerator = new JwtTokenGenerator(
         authConfig.secret,
         authConfig.accessTokenExpiresIn,
         authConfig.refreshTokenExpiresIn
       );
+      this._tokenGenerator = new CachedTokenGenerator(jwtGenerator, this.userCacheService);
     }
     return this._tokenGenerator;
   }
 
   get authRepository(): AuthRepository {
     if (!this._authRepository) {
-      this._authRepository = new DrizzleAuthRepository();
+      // Use cached repository for better performance
+      const drizzleRepo = new DrizzleAuthRepository();
+      this._authRepository = new CachedAuthRepository(drizzleRepo, this.userCacheService);
     }
     return this._authRepository;
   }
@@ -94,9 +103,20 @@ export class Container {
     return this._cacheService;
   }
 
+  get userCacheService(): UserCacheService {
+    if (!this._userCacheService) {
+      this._userCacheService = new MemoryUserCacheService(this.cacheService);
+    }
+    return this._userCacheService;
+  }
+
   get logger(): Logger {
     if (!this._logger) {
-      this._logger = new ConsoleLogger();
+      // Use PinoLogger for production, ConsoleLogger for development
+      const isDevelopment = process.env.NODE_ENV === 'development';
+      this._logger = isDevelopment 
+        ? new ConsoleLogger() 
+        : new PinoLogger();
     }
     return this._logger;
   }
@@ -117,14 +137,22 @@ export class Container {
 
   get notificationService(): NotificationService {
     if (!this._notificationService) {
-      this._notificationService = new ConsoleNotificationService();
+      // Use EmailNotificationService for production, ConsoleNotificationService for development
+      const isDevelopment = process.env.NODE_ENV === 'development';
+      this._notificationService = isDevelopment 
+        ? new ConsoleNotificationService() 
+        : new EmailNotificationService();
     }
     return this._notificationService;
   }
 
   get auditLogger(): AuditLogger {
     if (!this._auditLogger) {
-      this._auditLogger = new ConsoleAuditLogger();
+      // Use DatabaseAuditLogger for production, ConsoleAuditLogger for development
+      const isDevelopment = process.env.NODE_ENV === 'development';
+      this._auditLogger = isDevelopment 
+        ? new ConsoleAuditLogger() 
+        : new DatabaseAuditLogger();
     }
     return this._auditLogger;
   }

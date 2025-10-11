@@ -9,8 +9,8 @@ interface RateLimitEntry {
 export const rateLimitMiddleware = (maxRequests: number = 100, windowMs: number = 15 * 60 * 1000) => {
   return async (ctx: Context, next: Next) => {
     try {
-      const clientIp = (ctx as any).request?.headers?.get?.('x-forwarded-for') || 
-                      (ctx as any).request?.headers?.get?.('x-real-ip') || 
+      const clientIp = ctx.request?.headers?.get?.('x-forwarded-for') || 
+                      ctx.request?.headers?.get?.('x-real-ip') || 
                       'unknown';
       
       const cacheKey = `rate_limit:${clientIp}`;
@@ -26,12 +26,21 @@ export const rateLimitMiddleware = (maxRequests: number = 100, windowMs: number 
           resetTime: now + windowMs
         }, Math.ceil(windowMs / 1000));
         
-        if (next) await next();
+        await next();
         return;
       }
       
       if (entry.count >= maxRequests) {
-        (ctx as any).set.status = 429;
+        ctx.set.status = 429;
+        
+        // Record rate limit hit metric if available
+        if ((ctx as any).metrics?.rateLimitCounter) {
+          (ctx as any).metrics.rateLimitCounter.add(1, { 
+            endpoint: ctx.path || 'unknown',
+            client_ip: clientIp 
+          });
+        }
+        
         return {
           success: false,
           error: 'Too Many Requests',
@@ -46,10 +55,12 @@ export const rateLimitMiddleware = (maxRequests: number = 100, windowMs: number 
         resetTime: entry.resetTime
       }, Math.ceil((entry.resetTime - now) / 1000));
       
-      if (next) await next();
+      await next();
     } catch (error) {
       // Em caso de erro no rate limiting, permitir a requisição
-      if (next) await next();
+      if (next) {
+        await next();
+      }
     }
   };
 };

@@ -15,14 +15,14 @@ export const loggingMiddleware = async (ctx: LoggingContext, next: Next) => {
   ctx.spanId = spanId;
 
   // Usar o contexto do Elysia corretamente
-  const method = (ctx as any).request?.method || 'UNKNOWN';
-  const url = (ctx as any).request?.url || 'UNKNOWN';
+  const method = ctx.request?.method || 'UNKNOWN';
+  const url = ctx.request?.url || 'UNKNOWN';
 
   console.log(`[${new Date().toISOString()}] ${method} ${url} - TraceId: ${traceId}, SpanId: ${spanId}`);
 
   await next();
 
   const duration = Date.now() - start;
-  const status = (ctx as any).set?.status || 200;
+  const status = ctx.set?.status || 200;
   console.log(`[${new Date().toISOString()}] ${method} ${url} - ${status} - ${duration}ms - TraceId: ${traceId}`);
 };

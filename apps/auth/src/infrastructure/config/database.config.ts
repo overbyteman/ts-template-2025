@@ -1,3 +1,5 @@
+import { databaseConfig as envDatabaseConfig } from './env.config';
+
 export interface DatabaseConfig {
   url: string;
   type: 'sqlite' | 'postgresql' | 'mysql';
@@ -9,7 +11,7 @@ export interface DatabaseConfig {
 }
 
 export const databaseConfig: DatabaseConfig = {
-  url: process.env.DATABASE_URL || 'auth.db',
+  url: envDatabaseConfig.url,
   type: 'sqlite',
   ssl: process.env.DATABASE_SSL === 'true',
   pool: {

@@ -2,345 +2,72 @@ import { Elysia } from 'elysia';
 import { cors } from '@elysiajs/cors';
 import { swagger } from '@elysiajs/swagger';
 import { authRoutes } from './presentation/routes/auth.routes';
+import { auditRoutes } from './presentation/routes/audit.routes';
+import { observability } from './presentation/middlewares/observability.middleware';
+import { performance } from './presentation/middlewares/performance.middleware';
 import { serverConfig } from './infrastructure/config/server.config';
+import { validateEnvConfig } from './infrastructure/config/env.config';
+import { openTelemetryService } from './infrastructure/observability/opentelemetry';
+
+// Validate environment configuration on startup
+try {
+  validateEnvConfig();
+} catch (error) {
+  console.error('❌ Environment configuration validation failed:', error);
+  process.exit(1);
+}
 
 const app = new Elysia()
   .use(cors())
+  .use(observability)
+  .use(performance)
   .use(swagger({
+    path: '/docs',
+    info: {
+      title: 'Auth Service API',
+      version: '1.0.0',
+      description: 'Authentication and authorization service with audit logging'
+    },
+    tags: [
+      { name: 'Auth', description: 'Authentication endpoints' },
+      { name: 'Audit', description: 'Audit log endpoints' },
+      { name: 'Health', description: 'Health check endpoints' }
+    ],
     documentation: {
       info: {
         title: 'Auth Service API',
         version: '1.0.0',
-        description: 'Authentication and authorization service'
+        description: 'Authentication and authorization service with audit logging'
       },
       tags: [
-        { name: 'Auth', description: 'Authentication endpoints' }
-      ],
-      components: {
-        securitySchemes: {
-          bearerAuth: {
-            type: 'http',
-            scheme: 'bearer',
-            bearerFormat: 'JWT',
-            description: 'JWT Authorization header using the Bearer scheme. Example: "Authorization: Bearer {token}"'
-          }
-        },
-        schemas: {
-          RegisterUserRequest: {
-            type: 'object',
-            required: ['email', 'password', 'name'],
-            properties: {
-              email: {
-                type: 'string',
-                format: 'email',
-                example: 'user@example.com',
-                description: 'User email address'
-              },
-              password: {
-                type: 'string',
-                minLength: 6,
-                example: 'password123',
-                description: 'User password (minimum 6 characters)'
-              },
-              name: {
-                type: 'string',
-                minLength: 2,
-                example: 'John Doe',
-                description: 'User full name'
-              },
-              role: {
-                type: 'string',
-                enum: ['admin', 'user'],
-                default: 'user',
-                example: 'user',
-                description: 'User role'
-              }
-            }
-          },
-          LoginUserRequest: {
-            type: 'object',
-            required: ['email', 'password'],
-            properties: {
-              email: {
-                type: 'string',
-                format: 'email',
-                example: 'user@example.com',
-                description: 'User email address'
-              },
-              password: {
-                type: 'string',
-                example: 'password123',
-                description: 'User password'
-              }
-            }
-          },
-          RefreshTokenRequest: {
-            type: 'object',
-            required: ['refreshToken'],
-            properties: {
-              refreshToken: {
-                type: 'string',
-                example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
-                description: 'Refresh token'
-              }
-            }
-          },
-          LogoutUserRequest: {
-            type: 'object',
-            required: ['userId'],
-            properties: {
-              userId: {
-                type: 'string',
-                format: 'uuid',
-                example: '123e4567-e89b-12d3-a456-426614174000',
-                description: 'User ID'
-              },
-              refreshToken: {
-                type: 'string',
-                example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
-                description: 'Refresh token to revoke (optional)'
-              }
-            }
-          },
-          User: {
-            type: 'object',
-            properties: {
-              id: {
-                type: 'string',
-                format: 'uuid',
-                example: '123e4567-e89b-12d3-a456-426614174000',
-                description: 'User unique identifier'
-              },
-              email: {
-                type: 'string',
-                format: 'email',
-                example: 'user@example.com',
-                description: 'User email address'
-              },
-              name: {
-                type: 'string',
-                example: 'John Doe',
-                description: 'User full name'
-              },
-              role: {
-                type: 'string',
-                enum: ['admin', 'user'],
-                example: 'user',
-                description: 'User role'
-              },
-              isEmailVerified: {
-                type: 'boolean',
-                example: false,
-                description: 'Email verification status'
-              },
-              createdAt: {
-                type: 'string',
-                format: 'date-time',
-                example: '2025-10-11T21:11:50.000Z',
-                description: 'User creation timestamp'
-              },
-              updatedAt: {
-                type: 'string',
-                format: 'date-time',
-                example: '2025-10-11T21:11:53.000Z',
-                description: 'User last update timestamp'
-              },
-              lastLoginAt: {
-                type: 'string',
-                format: 'date-time',
-                example: '2025-10-11T21:11:53.000Z',
-                description: 'User last login timestamp'
-              }
-            }
-          },
-          LoginResponse: {
-            type: 'object',
-            properties: {
-              user: {
-                $ref: '#/components/schemas/User'
-              },
-              accessToken: {
-                type: 'string',
-                example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
-                description: 'JWT access token'
-              },
-              refreshToken: {
-                type: 'string',
-                example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
-                description: 'JWT refresh token'
-              }
-            }
-          },
-          RefreshTokenResponse: {
-            type: 'object',
-            properties: {
-              accessToken: {
-                type: 'string',
-                example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
-                description: 'New JWT access token'
-              },
-              refreshToken: {
-                type: 'string',
-                example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
-                description: 'New JWT refresh token'
-              }
-            }
-          },
-          ApiResponse: {
-            type: 'object',
-            properties: {
-              success: {
-                type: 'boolean',
-                example: true,
-                description: 'Request success status'
-              },
-              data: {
-                type: 'object',
-                description: 'Response data'
-              },
-              message: {
-                type: 'string',
-                example: 'Operation successful',
-                description: 'Response message'
-              }
-            }
-          },
-          ErrorResponse: {
-            type: 'object',
-            properties: {
-              success: {
-                type: 'boolean',
-                example: false,
-                description: 'Request success status'
-              },
-              error: {
-                type: 'string',
-                example: 'Invalid credentials',
-                description: 'Error message'
-              },
-              message: {
-                type: 'string',
-                example: 'Authentication failed',
-                description: 'Error description'
-              },
-              statusCode: {
-                type: 'integer',
-                example: 401,
-                description: 'HTTP status code'
-              }
-            }
-          }
-        }
-      }
+        { name: 'Auth', description: 'Authentication endpoints' },
+        { name: 'Audit', description: 'Audit log endpoints' },
+        { name: 'Health', description: 'Health check endpoints' }
+      ]
     }
   }))
   .use(authRoutes)
+  .use(auditRoutes)
   .get('/', () => ({
     message: 'Auth Service is running!',
     version: '1.0.0',
     timestamp: new Date().toISOString()
-  }))
-  .get('/health', () => ({
-    status: 'healthy',
-    timestamp: new Date().toISOString(),
-    service: 'auth'
-  }))
-  .get('/openapi.json', () => ({
-    openapi: '3.0.0',
-    info: {
-      title: 'Auth Service API',
-      version: '1.0.0',
-      description: 'Authentication and authorization service'
-    },
-    servers: [
-      {
-        url: `http://localhost:${serverConfig.port}`,
-        description: 'Development server'
-      }
-    ],
-    tags: [
-      { name: 'Auth', description: 'Authentication endpoints' }
-    ],
-    paths: {
-      '/auth/register': {
-        post: {
-          tags: ['Auth'],
-          summary: 'Register a new user',
-          requestBody: {
-            required: true,
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  properties: {
-                    email: { type: 'string', format: 'email' },
-                    password: { type: 'string', minLength: 6 },
-                    name: { type: 'string', minLength: 2 },
-                    role: { type: 'string', enum: ['admin', 'user'] }
-                  },
-                  required: ['email', 'password', 'name']
-                }
-              }
-            }
-          },
-          responses: {
-            '201': {
-              description: 'User created successfully',
-              content: {
-                'application/json': {
-                  schema: {
-                    type: 'object',
-                    properties: {
-                      success: { type: 'boolean' },
-                      data: { type: 'object' },
-                      message: { type: 'string' }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      },
-      '/auth/login': {
-        post: {
-          tags: ['Auth'],
-          summary: 'Login user',
-          requestBody: {
-            required: true,
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  properties: {
-                    email: { type: 'string', format: 'email' },
-                    password: { type: 'string' }
-                  },
-                  required: ['email', 'password']
-                }
-              }
-            }
-          },
-          responses: {
-            '200': {
-              description: 'Login successful',
-              content: {
-                'application/json': {
-                  schema: {
-                    type: 'object',
-                    properties: {
-                      success: { type: 'boolean' },
-                      data: {
-                        type: 'object',
-                        properties: {
-                          user: { type: 'object' },
-                          accessToken: { type: 'string' },
-                          refreshToken: { type: 'string' }
-                        }
-                      },
-                      message: { type: 'string' }
-                    }
-                  }
+  }), {
+    detail: {
+      tags: ['Health'],
+      summary: 'Service status',
+      description: 'Get basic service information and status',
+      responses: {
+        200: {
+          description: 'Service is running',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  message: { type: 'string' },
+                  version: { type: 'string' },
+                  timestamp: { type: 'string', format: 'date-time' }
                 }
               }
             }
@@ -348,7 +75,233 @@ const app = new Elysia()
         }
       }
     }
-  }))
+  })
+  .get('/health', () => ({
+    status: 'healthy',
+    timestamp: new Date().toISOString(),
+    service: 'auth'
+  }), {
+    detail: {
+      tags: ['Health'],
+      summary: 'Health check',
+      description: 'Basic health check endpoint',
+      responses: {
+        200: {
+          description: 'Service is healthy',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  status: { type: 'string', example: 'healthy' },
+                  timestamp: { type: 'string', format: 'date-time' },
+                  service: { type: 'string', example: 'auth' }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  })
+  .get('/health/email', async () => {
+    const container = (await import('./infrastructure/container')).container;
+    const emailHealth = await container.notificationService.healthCheck();
+    return {
+      status: emailHealth.status,
+      provider: emailHealth.provider,
+      details: emailHealth.details,
+      timestamp: new Date().toISOString()
+    };
+  }, {
+    detail: {
+      tags: ['Health'],
+      summary: 'Email service health check',
+      description: 'Check the health status of the email notification service',
+      responses: {
+        200: {
+          description: 'Email service health status',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  status: { type: 'string', enum: ['healthy', 'unhealthy'] },
+                  provider: { type: 'string', enum: ['smtp', 'sendgrid', 'aws_ses', 'console'] },
+                  details: { type: 'string', nullable: true },
+                  timestamp: { type: 'string', format: 'date-time' }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  })
+  .get('/health/audit', async () => {
+    const container = (await import('./infrastructure/container')).container;
+    try {
+      const stats = await container.auditLogger.getStats();
+      return {
+        status: 'healthy',
+        provider: 'database',
+        totalLogs: stats.totalLogs,
+        timestamp: new Date().toISOString()
+      };
+    } catch (error) {
+      return {
+        status: 'unhealthy',
+        provider: 'database',
+        error: error instanceof Error ? error.message : 'Unknown error',
+        timestamp: new Date().toISOString()
+      };
+    }
+  }, {
+    detail: {
+      tags: ['Health'],
+      summary: 'Audit service health check',
+      description: 'Check the health status of the audit logging service',
+      responses: {
+        200: {
+          description: 'Audit service health status',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  status: { type: 'string', enum: ['healthy', 'unhealthy'] },
+                  provider: { type: 'string', example: 'database' },
+                  totalLogs: { type: 'number', nullable: true },
+                  error: { type: 'string', nullable: true },
+                  timestamp: { type: 'string', format: 'date-time' }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  })
+  .get('/health/observability', async () => {
+    try {
+      const isReady = openTelemetryService.isReady();
+      const traceId = openTelemetryService.getCurrentTraceId();
+      const spanId = openTelemetryService.getCurrentSpanId();
+      
+      return {
+        status: isReady ? 'healthy' : 'unhealthy',
+        provider: 'opentelemetry',
+        traceId,
+        spanId,
+        timestamp: new Date().toISOString()
+      };
+    } catch (error) {
+      return {
+        status: 'unhealthy',
+        provider: 'opentelemetry',
+        error: error instanceof Error ? error.message : 'Unknown error',
+        timestamp: new Date().toISOString()
+      };
+    }
+  }, {
+    detail: {
+      tags: ['Health'],
+      summary: 'Observability service health check',
+      description: 'Check the health status of the OpenTelemetry observability service',
+      responses: {
+        200: {
+          description: 'Observability service health status',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  status: { type: 'string', enum: ['healthy', 'unhealthy'] },
+                  provider: { type: 'string', example: 'opentelemetry' },
+                  traceId: { type: 'string', nullable: true },
+                  spanId: { type: 'string', nullable: true },
+                  error: { type: 'string', nullable: true },
+                  timestamp: { type: 'string', format: 'date-time' }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  })
+  .get('/health/performance', async () => {
+    try {
+      const memoryUsage = process.memoryUsage();
+      const uptime = process.uptime();
+      const cpuUsage = process.cpuUsage();
+      
+      return {
+        status: 'healthy',
+        provider: 'system',
+        memory: {
+          rss: Math.round(memoryUsage.rss / 1024 / 1024) + 'MB',
+          heapUsed: Math.round(memoryUsage.heapUsed / 1024 / 1024) + 'MB',
+          heapTotal: Math.round(memoryUsage.heapTotal / 1024 / 1024) + 'MB',
+          external: Math.round(memoryUsage.external / 1024 / 1024) + 'MB',
+        },
+        uptime: Math.round(uptime) + 's',
+        cpu: {
+          user: cpuUsage.user,
+          system: cpuUsage.system,
+        },
+        timestamp: new Date().toISOString()
+      };
+    } catch (error) {
+      return {
+        status: 'unhealthy',
+        provider: 'system',
+        error: error instanceof Error ? error.message : 'Unknown error',
+        timestamp: new Date().toISOString()
+      };
+    }
+  }, {
+    detail: {
+      tags: ['Health'],
+      summary: 'Performance health check',
+      description: 'Check system performance metrics including memory usage, uptime, and CPU usage',
+      responses: {
+        200: {
+          description: 'Performance metrics retrieved successfully',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  status: { type: 'string', enum: ['healthy', 'unhealthy'] },
+                  provider: { type: 'string', example: 'system' },
+                  memory: {
+                    type: 'object',
+                    properties: {
+                      rss: { type: 'string', example: '45MB' },
+                      heapUsed: { type: 'string', example: '23MB' },
+                      heapTotal: { type: 'string', example: '32MB' },
+                      external: { type: 'string', example: '2MB' }
+                    }
+                  },
+                  uptime: { type: 'string', example: '3600s' },
+                  cpu: {
+                    type: 'object',
+                    properties: {
+                      user: { type: 'number' },
+                      system: { type: 'number' }
+                    }
+                  },
+                  error: { type: 'string', nullable: true },
+                  timestamp: { type: 'string', format: 'date-time' }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  })
   .onError(({ error, set }) => {
     console.error('Error:', error);
     set.status = 500;
@@ -363,8 +316,8 @@ const port = serverConfig.port;
 
 app.listen(port, () => {
   console.log(`🚀 Auth Service running on port ${port}`);
-  console.log(`📚 Swagger documentation available at http://localhost:${port}/swagger`);
-  console.log(`📋 OpenAPI spec available at http://localhost:${port}/openapi.json`);
+  console.log(`📚 Scalar documentation available at http://localhost:${port}/docs`);
+  console.log(`📋 OpenAPI spec available at http://localhost:${port}/docs/json`);
 });
 
 export default app;

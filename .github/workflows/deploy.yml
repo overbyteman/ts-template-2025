@@ -1,0 +1,106 @@
+name: Deploy to Production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  NODE_ENV: production
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: 1.1.26
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build project
+        run: bunx nx build auth
+
+      - name: Run tests
+        run: bunx nx test auth
+
+      - name: Deploy to production
+        env:
+          # Database secrets
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_HOST: ${{ secrets.DATABASE_HOST }}
+          DATABASE_PORT: ${{ secrets.DATABASE_PORT }}
+          DATABASE_NAME: ${{ secrets.DATABASE_NAME }}
+          DATABASE_USER: ${{ secrets.DATABASE_USER }}
+          DATABASE_PASSWORD: ${{ secrets.DATABASE_PASSWORD }}
+          
+          # Authentication secrets
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          JWT_ACCESS_TOKEN_EXPIRES_IN: ${{ secrets.JWT_ACCESS_TOKEN_EXPIRES_IN }}
+          JWT_REFRESH_TOKEN_EXPIRES_IN: ${{ secrets.JWT_REFRESH_TOKEN_EXPIRES_IN }}
+          JWT_AUDIENCE: ${{ secrets.JWT_AUDIENCE }}
+          JWT_ISSUER: ${{ secrets.JWT_ISSUER }}
+          BCRYPT_ROUNDS: ${{ secrets.BCRYPT_ROUNDS }}
+          
+          # Server configuration
+          PORT: ${{ secrets.PORT }}
+          HOST: ${{ secrets.HOST }}
+          NODE_ENV: production
+          CORS_ORIGIN: ${{ secrets.CORS_ORIGIN }}
+          
+          # Rate limiting
+          RATE_LIMIT_REQUESTS: ${{ secrets.RATE_LIMIT_REQUESTS }}
+          RATE_LIMIT_WINDOW_MS: ${{ secrets.RATE_LIMIT_WINDOW_MS }}
+          
+          # Logging
+          LOG_LEVEL: ${{ secrets.LOG_LEVEL }}
+          LOG_FORMAT: ${{ secrets.LOG_FORMAT }}
+          
+          # OpenTelemetry
+          OTEL_SERVICE_NAME: ${{ secrets.OTEL_SERVICE_NAME }}
+          OTEL_SERVICE_VERSION: ${{ secrets.OTEL_SERVICE_VERSION }}
+          OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.OTEL_EXPORTER_OTLP_ENDPOINT }}
+          
+          # External services
+          EMAIL_SERVICE_API_KEY: ${{ secrets.EMAIL_SERVICE_API_KEY }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          EMAIL_FROM_NAME: ${{ secrets.EMAIL_FROM_NAME }}
+          SMS_SERVICE_API_KEY: ${{ secrets.SMS_SERVICE_API_KEY }}
+          SMS_FROM: ${{ secrets.SMS_FROM }}
+          
+          # Security
+          ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
+          CORS_ALLOWED_ORIGINS: ${{ secrets.CORS_ALLOWED_ORIGINS }}
+          CORS_ALLOWED_METHODS: ${{ secrets.CORS_ALLOWED_METHODS }}
+          CORS_ALLOWED_HEADERS: ${{ secrets.CORS_ALLOWED_HEADERS }}
+          HELMET_CSP_ENABLED: ${{ secrets.HELMET_CSP_ENABLED }}
+          HELMET_HSTS_ENABLED: ${{ secrets.HELMET_HSTS_ENABLED }}
+          
+          # Feature flags
+          ENABLE_REGISTRATION: ${{ secrets.ENABLE_REGISTRATION }}
+          ENABLE_EMAIL_VERIFICATION: ${{ secrets.ENABLE_EMAIL_VERIFICATION }}
+          ENABLE_SMS_VERIFICATION: ${{ secrets.ENABLE_SMS_VERIFICATION }}
+          ENABLE_SOCIAL_LOGIN: ${{ secrets.ENABLE_SOCIAL_LOGIN }}
+          ENABLE_2FA: ${{ secrets.ENABLE_2FA }}
+          
+          # Compliance
+          AUDIT_LOG_ENABLED: ${{ secrets.AUDIT_LOG_ENABLED }}
+          AUDIT_LOG_RETENTION_DAYS: ${{ secrets.AUDIT_LOG_RETENTION_DAYS }}
+          GDPR_COMPLIANCE_MODE: ${{ secrets.GDPR_COMPLIANCE_MODE }}
+          DATA_RETENTION_DAYS: ${{ secrets.DATA_RETENTION_DAYS }}
+          
+          # Development (disabled in production)
+          DEBUG: ""
+          VERBOSE_LOGGING: false
+          ENABLE_SWAGGER: false
+          ENABLE_OPENAPI: false
+        run: |
+          echo "🚀 Deploying to production..."
+          # Add your deployment commands here
+          # Example: docker build, kubectl apply, etc.

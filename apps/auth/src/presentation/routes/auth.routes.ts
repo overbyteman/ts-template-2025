@@ -38,7 +38,35 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
         content: {
           'application/json': {
             schema: {
-              $ref: '#/components/schemas/RegisterUserRequest'
+              type: 'object',
+              required: ['email', 'password', 'name'],
+              properties: {
+                email: {
+                  type: 'string',
+                  format: 'email',
+                  example: 'user@example.com',
+                  description: 'User email address'
+                },
+                password: {
+                  type: 'string',
+                  minLength: 6,
+                  example: 'password123',
+                  description: 'User password (minimum 6 characters)'
+                },
+                name: {
+                  type: 'string',
+                  minLength: 2,
+                  example: 'John Doe',
+                  description: 'User full name'
+                },
+                role: {
+                  type: 'string',
+                  enum: ['admin', 'user'],
+                  default: 'user',
+                  example: 'user',
+                  description: 'User role'
+                }
+              }
             }
           }
         }
@@ -110,7 +138,21 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
         content: {
           'application/json': {
             schema: {
-              $ref: '#/components/schemas/LoginUserRequest'
+              type: 'object',
+              required: ['email', 'password'],
+              properties: {
+                email: {
+                  type: 'string',
+                  format: 'email',
+                  example: 'user@example.com',
+                  description: 'User email address'
+                },
+                password: {
+                  type: 'string',
+                  example: 'password123',
+                  description: 'User password'
+                }
+              }
             }
           }
         }
@@ -177,7 +219,15 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
         content: {
           'application/json': {
             schema: {
-              $ref: '#/components/schemas/RefreshTokenRequest'
+              type: 'object',
+              required: ['refreshToken'],
+              properties: {
+                refreshToken: {
+                  type: 'string',
+                  example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
+                  description: 'Refresh token'
+                }
+              }
             }
           }
         }
@@ -244,7 +294,21 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
         content: {
           'application/json': {
             schema: {
-              $ref: '#/components/schemas/LogoutUserRequest'
+              type: 'object',
+              required: ['userId'],
+              properties: {
+                userId: {
+                  type: 'string',
+                  format: 'uuid',
+                  example: '123e4567-e89b-12d3-a456-426614174000',
+                  description: 'User ID'
+                },
+                refreshToken: {
+                  type: 'string',
+                  example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
+                  description: 'Refresh token to revoke (optional)'
+                }
+              }
             }
           }
         }
