@@ -22,6 +22,7 @@
     "test:email": "bun run scripts/test-email.ts",
     "test:audit": "bun run scripts/test-audit.ts",
     "test:observability": "bun run scripts/test-observability.ts",
+    "test:enhanced-observability": "bun run scripts/test-enhanced-observability.ts",
     "migrate:audit": "bun run scripts/create-audit-table.ts",
     "migrate:auth": "bun run scripts/create-auth-tables.ts",
     "test:auth": "bun run scripts/test-auth.ts"

@@ -4,6 +4,7 @@ import { swagger } from '@elysiajs/swagger';
 import { authRoutes } from './presentation/routes/auth.routes';
 import { auditRoutes } from './presentation/routes/audit.routes';
 import { observability } from './presentation/middlewares/observability.middleware';
+import { enhancedObservability } from './presentation/middlewares/enhanced-observability.middleware';
 import { performance } from './presentation/middlewares/performance.middleware';
 import { serverConfig } from './infrastructure/config/server.config';
 import { validateEnvConfig } from './infrastructure/config/env.config';
@@ -19,7 +20,7 @@ try {
 
 const app = new Elysia()
   .use(cors())
-  .use(observability)
+  .use(enhancedObservability)
   .use(performance)
   .use(swagger({
     path: '/docs',
