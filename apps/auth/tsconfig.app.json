@@ -1,0 +1,23 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "../../dist/out-tsc",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["node", "bun-types"],
+    "baseUrl": "../../",
+    "paths": {
+      "@domain/*": ["libs/domain/src/*"],
+      "@application/*": ["apps/auth/src/application/*"],
+      "@infrastructure/*": ["apps/auth/src/infrastructure/*"],
+      "@presentation/*": ["apps/auth/src/presentation/*"],
+      "@shared/*": ["libs/shared/src/*"],
+      "@abac/*": ["libs/abac/src/*"],
+      "@shared": ["libs/shared/src/index.ts"],
+      "@abac": ["libs/abac/src/index.ts"]
+    }
+  },
+  "files": ["src/main.ts"],
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.spec.ts", "src/**/*.test.ts"]
+}

@@ -1,0 +1,29 @@
+{
+  "name": "ts-template-2025",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "libs/*"
+  ],
+  "scripts": {
+    "dev": "bun run --hot index.ts",
+    "start": "bun run index.ts",
+    "build": "nx run-many --target=build --all",
+    "test": "nx run-many --target=test --all",
+    "lint": "nx run-many --target=lint --all",
+    "serve": "nx serve"
+  },
+  "devDependencies": {
+    "@nx/eslint-plugin": "^21.6.4",
+    "@nx/js": "^21.6.4",
+    "@nx/linter": "^19.8.4",
+    "@types/bun": "latest",
+    "@typescript-eslint/eslint-plugin": "^8.46.0",
+    "@typescript-eslint/parser": "^8.46.0",
+    "eslint": "^9.37.0",
+    "nx": "21.6.4",
+    "typescript": "^5"
+  }
+}

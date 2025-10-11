@@ -1,0 +1,45 @@
+{
+  "name": "auth",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/auth/src",
+  "projectType": "application",
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "outputs": ["{workspaceRoot}/dist/apps/auth"],
+      "options": {
+        "command": "bun build src/main.ts --outdir dist/apps/auth --target bun --minify",
+        "cwd": "apps/auth"
+      }
+    },
+    "serve": {
+      "executor": "@nx/js:node",
+      "options": {
+        "buildTarget": "auth:build",
+        "runBuildTargetDependencies": true
+      }
+    },
+    "dev": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bun run --hot src/main.ts",
+        "cwd": "apps/auth"
+      }
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "eslint src --ext .ts,.tsx --fix",
+        "cwd": "apps/auth"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bun test",
+        "cwd": "apps/auth"
+      }
+    }
+  },
+  "tags": ["auth", "service"]
+}
