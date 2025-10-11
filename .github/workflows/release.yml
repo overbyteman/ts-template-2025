@@ -1,0 +1,211 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release (e.g., v1.0.0)'
+        required: true
+        type: string
+
+env:
+  NODE_ENV: production
+
+jobs:
+  # Create release
+  create-release:
+    runs-on: ubuntu-latest
+    outputs:
+      upload_url: ${{ steps.create_release.outputs.upload_url }}
+      version: ${{ steps.get_version.outputs.version }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Get version
+        id: get_version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
+          else
+            echo "version=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Create Release
+        id: create_release
+        uses: actions/create-release@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ steps.get_version.outputs.version }}
+          release_name: Release ${{ steps.get_version.outputs.version }}
+          body: |
+            ## 🚀 Release ${{ steps.get_version.outputs.version }}
+            
+            ### Changes
+            - See [CHANGELOG.md](./CHANGELOG.md) for detailed changes
+            
+            ### Installation
+            ```bash
+            # Clone the repository
+            git clone https://github.com/${{ github.repository }}.git
+            cd ts-template-2025
+            git checkout ${{ steps.get_version.outputs.version }}
+            
+            # Install dependencies
+            bun install
+            
+            # Build and run
+            bunx nx build auth
+            bunx nx serve auth
+            ```
+            
+            ### Docker
+            ```bash
+            docker build -t ts-template-2025-auth:${{ steps.get_version.outputs.version }} .
+            docker run -p 3001:3001 ts-template-2025-auth:${{ steps.get_version.outputs.version }}
+            ```
+          draft: false
+          prerelease: false
+
+  # Build and test
+  build-and-test:
+    runs-on: ubuntu-latest
+    needs: create-release
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: 1.1.26
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run tests
+        run: bunx nx run-many --target=test --all --parallel=3
+
+      - name: Build all projects
+        run: bunx nx run-many --target=build --all --parallel=3
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-build-${{ needs.create-release.outputs.version }}
+          path: dist/
+
+  # Build Docker images
+  docker:
+    runs-on: ubuntu-latest
+    needs: [create-release, build-and-test]
+    strategy:
+      matrix:
+        app: [auth]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-build-${{ needs.create-release.outputs.version }}
+          path: dist/
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}/${{ matrix.app }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./apps/${{ matrix.app }}/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # Update release with artifacts
+  update-release:
+    runs-on: ubuntu-latest
+    needs: [create-release, docker]
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-build-${{ needs.create-release.outputs.version }}
+          path: dist/
+
+      - name: Upload release assets
+        uses: actions/upload-release-asset@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          upload_url: ${{ needs.create-release.outputs.upload_url }}
+          asset_path: ./dist/
+          asset_name: ts-template-2025-${{ needs.create-release.outputs.version }}.tar.gz
+          asset_content_type: application/gzip
+
+  # Deploy to staging (optional)
+  deploy-staging:
+    runs-on: ubuntu-latest
+    needs: [create-release, docker]
+    if: contains(needs.create-release.outputs.version, 'beta') || contains(needs.create-release.outputs.version, 'alpha')
+    environment: staging
+    steps:
+      - name: Deploy to staging
+        run: |
+          echo "🚀 Deploying ${{ needs.create-release.outputs.version }} to staging..."
+          # Add your staging deployment commands here
+          # Example: kubectl apply, docker-compose up, etc.
+
+  # Deploy to production (only for stable releases)
+  deploy-production:
+    runs-on: ubuntu-latest
+    needs: [create-release, docker]
+    if: |
+      !contains(needs.create-release.outputs.version, 'beta') && 
+      !contains(needs.create-release.outputs.version, 'alpha') &&
+      !contains(needs.create-release.outputs.version, 'rc')
+    environment: production
+    steps:
+      - name: Deploy to production
+        run: |
+          echo "🚀 Deploying ${{ needs.create-release.outputs.version }} to production..."
+          # Add your production deployment commands here
+          # Example: kubectl apply, docker-compose up, etc.
+
+  # Notify team
+  notify:
+    runs-on: ubuntu-latest
+    needs: [create-release, deploy-production]
+    if: always()
+    steps:
+      - name: Notify team
+        run: |
+          echo "📢 Release ${{ needs.create-release.outputs.version }} completed!"
+          # Add notification logic here (Slack, Discord, email, etc.)

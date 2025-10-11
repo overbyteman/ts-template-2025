@@ -1,0 +1,237 @@
+name: Security
+
+on:
+  schedule:
+    # Run security checks daily at 2 AM UTC
+    - cron: '0 2 * * *'
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  NODE_ENV: test
+
+jobs:
+  # CodeQL Analysis
+  codeql:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ['javascript']
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: 1.1.26
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build project
+        run: bunx nx run-many --target=build --all --parallel=3
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:${{matrix.language}}"
+
+  # Dependency vulnerability scan
+  dependency-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: 1.1.26
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run security audit
+        run: bun audit
+
+      - name: Check for high/critical vulnerabilities
+        id: check_vulnerabilities
+        run: |
+          # Run audit and parse results
+          AUDIT_OUTPUT=$(bun audit --json 2>/dev/null || echo '{"vulnerabilities":[]}')
+          
+          # Count vulnerabilities by severity
+          HIGH_VULNS=$(echo $AUDIT_OUTPUT | jq '.vulnerabilities | map(select(.severity == "high")) | length')
+          CRITICAL_VULNS=$(echo $AUDIT_OUTPUT | jq '.vulnerabilities | map(select(.severity == "critical")) | length')
+          MODERATE_VULNS=$(echo $AUDIT_OUTPUT | jq '.vulnerabilities | map(select(.severity == "moderate")) | length')
+          LOW_VULNS=$(echo $AUDIT_OUTPUT | jq '.vulnerabilities | map(select(.severity == "low")) | length')
+          
+          echo "high_vulnerabilities=$HIGH_VULNS" >> $GITHUB_OUTPUT
+          echo "critical_vulnerabilities=$CRITICAL_VULNS" >> $GITHUB_OUTPUT
+          echo "moderate_vulnerabilities=$MODERATE_VULNS" >> $GITHUB_OUTPUT
+          echo "low_vulnerabilities=$LOW_VULNS" >> $GITHUB_OUTPUT
+          
+          # Fail if critical or high vulnerabilities found
+          if [ "$CRITICAL_VULNS" -gt 0 ] || [ "$HIGH_VULNS" -gt 0 ]; then
+            echo "has_critical_vulnerabilities=true" >> $GITHUB_OUTPUT
+            exit 1
+          else
+            echo "has_critical_vulnerabilities=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Upload vulnerability report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vulnerability-report
+          path: |
+            bun-audit.json
+            security-report.md
+
+  # License compliance check
+  license-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: 1.1.26
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install license checker
+        run: bun add -g license-checker
+
+      - name: Check licenses
+        run: |
+          # Generate license report
+          license-checker --json > licenses.json
+          
+          # Check for problematic licenses
+          PROBLEMATIC_LICENSES=$(jq -r 'to_entries[] | select(.value.licenses | test("GPL|AGPL|Copyleft")) | .key' licenses.json)
+          
+          if [ ! -z "$PROBLEMATIC_LICENSES" ]; then
+            echo "❌ Found packages with problematic licenses:"
+            echo "$PROBLEMATIC_LICENSES"
+            exit 1
+          else
+            echo "✅ All licenses are acceptable"
+          fi
+
+      - name: Upload license report
+        uses: actions/upload-artifact@v4
+        with:
+          name: license-report
+          path: licenses.json
+
+  # Secret scanning
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install truffleHog
+        run: |
+          # Install truffleHog for secret scanning
+          curl -sSfL https://raw.githubusercontent.com/trufflesecurity/trufflehog/main/scripts/install.sh | sh -s -- -b /usr/local/bin
+
+      - name: Run secret scan
+        run: |
+          # Scan for secrets in the repository
+          trufflehog filesystem . --no-verification --format json > secrets-scan.json || true
+          
+          # Check if any secrets were found
+          SECRET_COUNT=$(jq '. | length' secrets-scan.json)
+          
+          if [ "$SECRET_COUNT" -gt 0 ]; then
+            echo "🚨 Found $SECRET_COUNT potential secrets!"
+            jq '.' secrets-scan.json
+            exit 1
+          else
+            echo "✅ No secrets found"
+          fi
+
+      - name: Upload secret scan report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: secret-scan-report
+          path: secrets-scan.json
+
+  # Container security scan
+  container-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: |
+          cd apps/auth
+          docker build -t ts-template-2025-auth:security-scan .
+
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: 'ts-template-2025-auth:security-scan'
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+
+      - name: Upload Trivy scan results to GitHub Security tab
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: 'trivy-results.sarif'
+
+  # Security summary
+  security-summary:
+    runs-on: ubuntu-latest
+    needs: [codeql, dependency-scan, license-check, secret-scan, container-scan]
+    if: always()
+    steps:
+      - name: Security Summary
+        run: |
+          echo "## 🔒 Security Scan Summary" >> $GITHUB_STEP_SUMMARY
+          echo "| Check | Status |" >> $GITHUB_STEP_SUMMARY
+          echo "|-------|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| CodeQL Analysis | ${{ needs.codeql.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Dependency Scan | ${{ needs.dependency-scan.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| License Check | ${{ needs.license-check.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Secret Scan | ${{ needs.secret-scan.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Container Scan | ${{ needs.container-scan.result }} |" >> $GITHUB_STEP_SUMMARY
+          
+          # Check if any security checks failed
+          FAILED_CHECKS=0
+          if [[ "${{ needs.codeql.result }}" != "success" ]]; then ((FAILED_CHECKS++)); fi
+          if [[ "${{ needs.dependency-scan.result }}" != "success" ]]; then ((FAILED_CHECKS++)); fi
+          if [[ "${{ needs.license-check.result }}" != "success" ]]; then ((FAILED_CHECKS++)); fi
+          if [[ "${{ needs.secret-scan.result }}" != "success" ]]; then ((FAILED_CHECKS++)); fi
+          if [[ "${{ needs.container-scan.result }}" != "success" ]]; then ((FAILED_CHECKS++)); fi
+          
+          if [ $FAILED_CHECKS -eq 0 ]; then
+            echo "✅ All security checks passed!" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "❌ $FAILED_CHECKS security check(s) failed!" >> $GITHUB_STEP_SUMMARY
+            echo "Please review the failed checks and address any security issues." >> $GITHUB_STEP_SUMMARY
+          fi

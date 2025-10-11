@@ -1,0 +1,361 @@
+name: Performance Tests
+
+on:
+  schedule:
+    # Run performance tests weekly on Sundays at 3 AM UTC
+    - cron: '0 3 * * 0'
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  NODE_ENV: test
+
+jobs:
+  # Load testing with Artillery
+  load-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: test_db
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: 1.1.26
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build project
+        run: bunx nx run-many --target=build --all --parallel=3
+
+      - name: Start application
+        run: |
+          cd apps/auth
+          bun run dist/main.js &
+          sleep 10
+          echo "Application started"
+
+      - name: Install Artillery
+        run: bun add -g artillery
+
+      - name: Run load tests
+        run: |
+          # Create Artillery config
+          cat > artillery-config.yml << EOF
+          config:
+            target: 'http://localhost:3001'
+            phases:
+              - duration: 60
+                arrivalRate: 10
+                name: "Warm up"
+              - duration: 120
+                arrivalRate: 50
+                name: "Ramp up load"
+              - duration: 300
+                arrivalRate: 100
+                name: "Sustained load"
+            defaults:
+              headers:
+                Content-Type: 'application/json'
+          scenarios:
+            - name: "Auth endpoints"
+              weight: 100
+              flow:
+                - post:
+                    url: "/auth/signup"
+                    json:
+                      email: "test{{ $randomString() }}@example.com"
+                      password: "password123"
+                - post:
+                    url: "/auth/signin"
+                    json:
+                      email: "test{{ $randomString() }}@example.com"
+                      password: "password123"
+                - get:
+                    url: "/health"
+          EOF
+          
+          # Run load test
+          artillery run artillery-config.yml --output load-test-report.json
+
+      - name: Generate load test report
+        run: |
+          artillery report load-test-report.json --output load-test-report.html
+
+      - name: Upload load test results
+        uses: actions/upload-artifact@v4
+        with:
+          name: load-test-results
+          path: |
+            load-test-report.json
+            load-test-report.html
+
+  # Memory and CPU profiling
+  profiling:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: 1.1.26
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build project
+        run: bunx nx run-many --target=build --all --parallel=3
+
+      - name: Install profiling tools
+        run: |
+          bun add -g clinic
+          bun add -g 0x
+
+      - name: Run performance profiling
+        run: |
+          cd apps/auth
+          
+          # Start application with profiling
+          clinic doctor -- node dist/main.js &
+          APP_PID=$!
+          
+          # Wait for app to start
+          sleep 10
+          
+          # Run some load
+          for i in {1..100}; do
+            curl -s http://localhost:3001/health > /dev/null
+            curl -s -X POST http://localhost:3001/auth/signup \
+              -H "Content-Type: application/json" \
+              -d '{"email":"test'$i'@example.com","password":"password123"}' > /dev/null
+          done
+          
+          # Stop profiling
+          kill $APP_PID
+          sleep 5
+          
+          # Generate report
+          clinic report --output clinic-report.html
+
+      - name: Upload profiling results
+        uses: actions/upload-artifact@v4
+        with:
+          name: profiling-results
+          path: |
+            clinic-report.html
+            clinic-report.json
+
+  # Bundle size analysis
+  bundle-analysis:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: 1.1.26
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build project
+        run: bunx nx run-many --target=build --all --parallel=3
+
+      - name: Analyze bundle sizes
+        run: |
+          # Analyze bundle sizes
+          echo "## 📦 Bundle Size Analysis" > bundle-analysis.md
+          echo "" >> bundle-analysis.md
+          echo "| File | Size |" >> bundle-analysis.md
+          echo "|------|------|" >> bundle-analysis.md
+          
+          # Find all built files and their sizes
+          find dist -name "*.js" -type f | while read file; do
+            size=$(du -h "$file" | cut -f1)
+            echo "| $file | $size |" >> bundle-analysis.md
+          done
+          
+          # Check for large files (>1MB)
+          echo "" >> bundle-analysis.md
+          echo "### 🚨 Large Files (>1MB)" >> bundle-analysis.md
+          echo "" >> bundle-analysis.md
+          
+          find dist -name "*.js" -type f -size +1M | while read file; do
+            size=$(du -h "$file" | cut -f1)
+            echo "- **$file**: $size" >> bundle-analysis.md
+          done
+
+      - name: Upload bundle analysis
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-analysis
+          path: bundle-analysis.md
+
+  # Database performance tests
+  database-performance:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: test_db
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: 1.1.26
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build project
+        run: bunx nx run-many --target=build --all --parallel=3
+
+      - name: Run database performance tests
+        run: |
+          cd apps/auth
+          
+          # Create database performance test script
+          cat > db-performance-test.js << 'EOF'
+          import { Database } from 'bun:sqlite';
+          
+          const db = new Database('auth.db');
+          
+          console.log('🧪 Running database performance tests...');
+          
+          // Test 1: Insert performance
+          const startInsert = Date.now();
+          for (let i = 0; i < 1000; i++) {
+            db.prepare(`
+              INSERT INTO auth_users (id, name, email, emailVerified, createdAt, updatedAt)
+              VALUES (?, ?, ?, ?, ?, ?)
+            `).run(
+              `test-${i}`,
+              `Test User ${i}`,
+              `test${i}@example.com`,
+              0,
+              Math.floor(Date.now() / 1000),
+              Math.floor(Date.now() / 1000)
+            );
+          }
+          const insertTime = Date.now() - startInsert;
+          console.log(`✅ Insert 1000 records: ${insertTime}ms`);
+          
+          // Test 2: Select performance
+          const startSelect = Date.now();
+          for (let i = 0; i < 1000; i++) {
+            db.prepare('SELECT * FROM auth_users WHERE email = ?').get(`test${i}@example.com`);
+          }
+          const selectTime = Date.now() - startSelect;
+          console.log(`✅ Select 1000 records: ${selectTime}ms`);
+          
+          // Test 3: Update performance
+          const startUpdate = Date.now();
+          for (let i = 0; i < 1000; i++) {
+            db.prepare('UPDATE auth_users SET name = ? WHERE email = ?').run(`Updated User ${i}`, `test${i}@example.com`);
+          }
+          const updateTime = Date.now() - startUpdate;
+          console.log(`✅ Update 1000 records: ${updateTime}ms`);
+          
+          // Test 4: Delete performance
+          const startDelete = Date.now();
+          for (let i = 0; i < 1000; i++) {
+            db.prepare('DELETE FROM auth_users WHERE email = ?').run(`test${i}@example.com`);
+          }
+          const deleteTime = Date.now() - startDelete;
+          console.log(`✅ Delete 1000 records: ${deleteTime}ms`);
+          
+          // Generate performance report
+          const report = {
+            timestamp: new Date().toISOString(),
+            tests: {
+              insert: { time: insertTime, records: 1000, avgPerRecord: insertTime / 1000 },
+              select: { time: selectTime, records: 1000, avgPerRecord: selectTime / 1000 },
+              update: { time: updateTime, records: 1000, avgPerRecord: updateTime / 1000 },
+              delete: { time: deleteTime, records: 1000, avgPerRecord: deleteTime / 1000 }
+            }
+          };
+          
+          console.log('📊 Performance Report:', JSON.stringify(report, null, 2));
+          
+          db.close();
+          EOF
+          
+          bun run db-performance-test.js > db-performance-report.txt
+
+      - name: Upload database performance results
+        uses: actions/upload-artifact@v4
+        with:
+          name: database-performance-results
+          path: db-performance-report.txt
+
+  # Performance summary
+  performance-summary:
+    runs-on: ubuntu-latest
+    needs: [load-test, profiling, bundle-analysis, database-performance]
+    if: always()
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: ./artifacts
+
+      - name: Generate performance summary
+        run: |
+          echo "## 🚀 Performance Test Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Test | Status |" >> $GITHUB_STEP_SUMMARY
+          echo "|------|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Load Test | ${{ needs.load-test.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Profiling | ${{ needs.profiling.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Bundle Analysis | ${{ needs.bundle-analysis.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Database Performance | ${{ needs.database-performance.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          # Check if any performance tests failed
+          FAILED_TESTS=0
+          if [[ "${{ needs.load-test.result }}" != "success" ]]; then ((FAILED_TESTS++)); fi
+          if [[ "${{ needs.profiling.result }}" != "success" ]]; then ((FAILED_TESTS++)); fi
+          if [[ "${{ needs.bundle-analysis.result }}" != "success" ]]; then ((FAILED_TESTS++)); fi
+          if [[ "${{ needs.database-performance.result }}" != "success" ]]; then ((FAILED_TESTS++)); fi
+          
+          if [ $FAILED_TESTS -eq 0 ]; then
+            echo "✅ All performance tests passed!" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "❌ $FAILED_TESTS performance test(s) failed!" >> $GITHUB_STEP_SUMMARY
+            echo "Please review the failed tests and optimize performance where needed." >> $GITHUB_STEP_SUMMARY
+          fi
