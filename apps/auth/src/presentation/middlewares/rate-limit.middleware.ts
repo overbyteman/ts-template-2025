@@ -31,7 +31,9 @@ export const rateLimitMiddleware = (maxRequests: number = 100, windowMs: number 
       }
       
       if (entry.count >= maxRequests) {
-        ctx.set.status = 429;
+        if (ctx.set) {
+          ctx.set.status = 429;
+        }
         
         // Record rate limit hit metric if available
         if ((ctx as any).metrics?.rateLimitCounter) {

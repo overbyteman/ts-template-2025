@@ -19,7 +19,9 @@ export const validationMiddleware = async (ctx: Context, next: Next) => {
     }
 
     if (validationResult && !validationResult.isValid) {
-      ctx.set.status = 400;
+      if (ctx.set) {
+        ctx.set.status = 400;
+      }
       return ResponseUtil.error(
         'Validation failed',
         'Invalid input data',
@@ -30,7 +32,9 @@ export const validationMiddleware = async (ctx: Context, next: Next) => {
 
     await next();
   } catch (error) {
-    ctx.set.status = 400;
+    if (ctx.set) {
+      ctx.set.status = 400;
+    }
     return ResponseUtil.error(
       error instanceof Error ? error.message : 'Validation failed',
       'Invalid input',

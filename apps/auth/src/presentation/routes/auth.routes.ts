@@ -1,70 +1,73 @@
 import { Elysia } from "elysia";
 import { ResponseUtil } from '@shared/utils/response.util';
 import { container } from '../../infrastructure/container';
+import { AuthService } from '../../infrastructure/auth/auth-service';
+import { AuthRepository } from '../../infrastructure/repositories/auth-repository';
 import { validationMiddleware } from '../middlewares/validation.middleware';
-import { rateLimitMiddleware } from '../middlewares/rate-limit.middleware';
 
 export const authRoutes = new Elysia({ prefix: "/auth" })
-  .use(rateLimitMiddleware(10, 15 * 60 * 1000)) // 10 requests per 15 minutes
-  .post("/register", async ({ body, set }) => {
+  
+  // Sign Up
+  .post("/signup", async ({ body, set }) => {
     try {
-      const authHandler = container.authHandler;
-      const user = await authHandler.registerUser.execute(body as any);
+      const authRepository = new AuthRepository();
+      const authService = new AuthService(
+        authRepository,
+        container.passwordHasher,
+        container.tokenGenerator,
+        container.auditLogger
+      );
+      
+      const result = await authService.signUp(body as any);
       
       const response = ResponseUtil.success(
-        { user },
-        "User created successfully"
+        {
+          user: {
+            id: result.user.id,
+            email: result.user.email,
+            name: result.user.name,
+            role: result.user.role,
+            isEmailVerified: result.user.isEmailVerified,
+            lastLoginAt: result.user.lastLoginAt,
+            createdAt: result.user.createdAt,
+            updatedAt: result.user.updatedAt,
+          },
+          session: result.session,
+        },
+        "User registered successfully"
       );
       
       set.status = 201;
       return response;
     } catch (error) {
-      const response = ResponseUtil.error(
-        error instanceof Error ? error.message : "Registration failed",
-        "Failed to register user",
-        400
-      );
-      
       set.status = 400;
-      return response;
+      return ResponseUtil.error(
+        error instanceof Error ? error.message : "Registration failed",
+        "REGISTRATION_ERROR"
+      );
     }
   }, {
     detail: {
       tags: ['Auth'],
-      summary: 'Register a new user',
-      description: 'Create a new user account with email, password, and name',
+      summary: 'User registration',
+      description: 'Register a new user with email and password',
       requestBody: {
         required: true,
         content: {
           'application/json': {
             schema: {
               type: 'object',
-              required: ['email', 'password', 'name'],
+              required: ['email', 'password'],
               properties: {
-                email: {
-                  type: 'string',
+                email: { 
+                  type: 'string', 
                   format: 'email',
-                  example: 'user@example.com',
-                  description: 'User email address'
+                  example: 'user@example.com'
                 },
-                password: {
-                  type: 'string',
+                password: { 
+                  type: 'string', 
                   minLength: 6,
-                  example: 'password123',
-                  description: 'User password (minimum 6 characters)'
-                },
-                name: {
-                  type: 'string',
-                  minLength: 2,
-                  example: 'John Doe',
-                  description: 'User full name'
-                },
-                role: {
-                  type: 'string',
-                  enum: ['admin', 'user'],
-                  default: 'user',
-                  example: 'user',
-                  description: 'User role'
+                  example: 'password123'
                 }
               }
             }
@@ -73,65 +76,106 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
       },
       responses: {
         201: {
-          description: 'User created successfully',
+          description: 'User registered successfully',
           content: {
             'application/json': {
               schema: {
-                allOf: [
-                  { $ref: '#/components/schemas/ApiResponse' },
-                  {
+                type: 'object',
+                properties: {
+                  success: { type: 'boolean', example: true },
+                  data: {
                     type: 'object',
                     properties: {
-                      data: {
+                      user: {
                         type: 'object',
                         properties: {
-                          user: { $ref: '#/components/schemas/User' }
+                          id: { type: 'string', format: 'uuid' },
+                          email: { type: 'string', format: 'email' },
+                          name: { type: 'string' },
+                          role: { type: 'string', enum: ['user', 'admin'] },
+                          isEmailVerified: { type: 'boolean' },
+                          lastLoginAt: { type: 'string', format: 'date-time' },
+                          createdAt: { type: 'string', format: 'date-time' },
+                          updatedAt: { type: 'string', format: 'date-time' }
+                        }
+                      },
+                      session: {
+                        type: 'object',
+                        properties: {
+                          id: { type: 'string', format: 'uuid' },
+                          token: { type: 'string' },
+                          expiresAt: { type: 'string', format: 'date-time' }
                         }
                       }
                     }
-                  }
-                ]
+                  },
+                  message: { type: 'string', example: 'User registered successfully' }
+                }
               }
             }
           }
         },
         400: {
-          description: 'Bad request - validation failed',
+          description: 'Registration failed',
           content: {
             'application/json': {
-              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              schema: {
+                type: 'object',
+                properties: {
+                  success: { type: 'boolean', example: false },
+                  error: { type: 'string' },
+                  code: { type: 'string' }
+                }
+              }
             }
           }
         }
       }
     }
   })
-  .post("/login", async ({ body, set }) => {
+  
+  // Sign In
+  .post("/signin", async ({ body, set }) => {
     try {
-      const authHandler = container.authHandler;
-      const loginResult = await authHandler.loginUser.execute(body as any);
+      const authRepository = new AuthRepository();
+      const authService = new AuthService(
+        authRepository,
+        container.passwordHasher,
+        container.tokenGenerator,
+        container.auditLogger
+      );
+      
+      const result = await authService.signIn(body as any);
       
       const response = ResponseUtil.success(
-        loginResult,
+        {
+          user: {
+            id: result.user.id,
+            email: result.user.email,
+            name: result.user.name,
+            role: result.user.role,
+            isEmailVerified: result.user.isEmailVerified,
+            lastLoginAt: result.user.lastLoginAt,
+            createdAt: result.user.createdAt,
+            updatedAt: result.user.updatedAt,
+          },
+          session: result.session,
+        },
         "Login successful"
       );
       
-      set.status = 200;
       return response;
     } catch (error) {
-      const response = ResponseUtil.error(
-        error instanceof Error ? error.message : "Login failed",
-        "Invalid credentials",
-        401
-      );
-      
       set.status = 401;
-      return response;
+      return ResponseUtil.error(
+        error instanceof Error ? error.message : "Login failed",
+        "LOGIN_ERROR"
+      );
     }
   }, {
     detail: {
       tags: ['Auth'],
-      summary: 'Login user',
+      summary: 'User login',
       description: 'Authenticate user with email and password',
       requestBody: {
         required: true,
@@ -141,16 +185,14 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
               type: 'object',
               required: ['email', 'password'],
               properties: {
-                email: {
-                  type: 'string',
+                email: { 
+                  type: 'string', 
                   format: 'email',
-                  example: 'user@example.com',
-                  description: 'User email address'
+                  example: 'user@example.com'
                 },
-                password: {
+                password: { 
                   type: 'string',
-                  example: 'password123',
-                  description: 'User password'
+                  example: 'password123'
                 }
               }
             }
@@ -163,57 +205,170 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
           content: {
             'application/json': {
               schema: {
-                allOf: [
-                  { $ref: '#/components/schemas/ApiResponse' },
-                  {
+                type: 'object',
+                properties: {
+                  success: { type: 'boolean', example: true },
+                  data: {
                     type: 'object',
                     properties: {
-                      data: { $ref: '#/components/schemas/LoginResponse' }
+                      user: {
+                        type: 'object',
+                        properties: {
+                          id: { type: 'string', format: 'uuid' },
+                          email: { type: 'string', format: 'email' },
+                          name: { type: 'string' },
+                          role: { type: 'string', enum: ['user', 'admin'] },
+                          isEmailVerified: { type: 'boolean' },
+                          lastLoginAt: { type: 'string', format: 'date-time' },
+                          createdAt: { type: 'string', format: 'date-time' },
+                          updatedAt: { type: 'string', format: 'date-time' }
+                        }
+                      },
+                      session: {
+                        type: 'object',
+                        properties: {
+                          id: { type: 'string', format: 'uuid' },
+                          token: { type: 'string' },
+                          expiresAt: { type: 'string', format: 'date-time' }
+                        }
+                      }
                     }
-                  }
-                ]
+                  },
+                  message: { type: 'string', example: 'Login successful' }
+                }
               }
             }
           }
         },
         401: {
-          description: 'Unauthorized - invalid credentials',
+          description: 'Login failed',
           content: {
             'application/json': {
-              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              schema: {
+                type: 'object',
+                properties: {
+                  success: { type: 'boolean', example: false },
+                  error: { type: 'string' },
+                  code: { type: 'string' }
+                }
+              }
             }
           }
         }
       }
     }
   })
-  .post("/refresh", async ({ body, set }) => {
+  
+  // Sign Out
+  .post("/signout", async ({ headers, set }) => {
     try {
-      const authHandler = container.authHandler;
-      const refreshResult = await authHandler.refreshToken.execute(body as any);
+      const authHeader = headers.authorization;
+      if (!authHeader || !authHeader.startsWith('Bearer ')) {
+        set.status = 401;
+        return ResponseUtil.error("Authorization header required", "UNAUTHORIZED");
+      }
       
-      const response = ResponseUtil.success(
-        refreshResult,
-        "Token refreshed successfully"
+      const sessionToken = authHeader.substring(7);
+      const authRepository = new AuthRepository();
+      const authService = new AuthService(
+        authRepository,
+        container.passwordHasher,
+        container.tokenGenerator,
+        container.auditLogger
       );
       
-      set.status = 200;
-      return response;
+      await authService.signOut(sessionToken);
+      
+      return ResponseUtil.success(null, "Logout successful");
     } catch (error) {
-      const response = ResponseUtil.error(
-        error instanceof Error ? error.message : "Token refresh failed",
-        "Invalid refresh token",
-        401
+      set.status = 400;
+      return ResponseUtil.error(
+        error instanceof Error ? error.message : "Logout failed",
+        "LOGOUT_ERROR"
       );
-      
-      set.status = 401;
-      return response;
     }
   }, {
     detail: {
       tags: ['Auth'],
-      summary: 'Refresh access token',
-      description: 'Generate new access token using refresh token',
+      summary: 'User logout',
+      description: 'Sign out user and invalidate session',
+      security: [{ bearerAuth: [] }],
+      responses: {
+        200: {
+          description: 'Logout successful',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  success: { type: 'boolean', example: true },
+                  data: { type: 'null' },
+                  message: { type: 'string', example: 'Logout successful' }
+                }
+              }
+            }
+          }
+        },
+        400: {
+          description: 'Logout failed',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  success: { type: 'boolean', example: false },
+                  error: { type: 'string' },
+                  code: { type: 'string' }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  })
+  
+  // Refresh Token
+  .post("/refresh", async ({ body, set }) => {
+    try {
+      const authRepository = new AuthRepository();
+      const authService = new AuthService(
+        authRepository,
+        container.passwordHasher,
+        container.tokenGenerator,
+        container.auditLogger
+      );
+      
+      const result = await authService.refreshSession((body as any).refreshToken);
+      
+      return ResponseUtil.success(
+        {
+          user: {
+            id: result.user.id,
+            email: result.user.email,
+            name: result.user.name,
+            role: result.user.role,
+            isEmailVerified: result.user.isEmailVerified,
+            lastLoginAt: result.user.lastLoginAt,
+            createdAt: result.user.createdAt,
+            updatedAt: result.user.updatedAt,
+          },
+          session: result.session,
+        },
+        "Token refreshed successfully"
+      );
+    } catch (error) {
+      set.status = 401;
+      return ResponseUtil.error(
+        error instanceof Error ? error.message : "Token refresh failed",
+        "REFRESH_ERROR"
+      );
+    }
+  }, {
+    detail: {
+      tags: ['Auth'],
+      summary: 'Refresh token',
+      description: 'Refresh access token using refresh token',
       requestBody: {
         required: true,
         content: {
@@ -222,10 +377,9 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
               type: 'object',
               required: ['refreshToken'],
               properties: {
-                refreshToken: {
+                refreshToken: { 
                   type: 'string',
-                  example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
-                  description: 'Refresh token'
+                  example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'
                 }
               }
             }
@@ -238,180 +392,166 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
           content: {
             'application/json': {
               schema: {
-                allOf: [
-                  { $ref: '#/components/schemas/ApiResponse' },
-                  {
+                type: 'object',
+                properties: {
+                  success: { type: 'boolean', example: true },
+                  data: {
                     type: 'object',
                     properties: {
-                      data: { $ref: '#/components/schemas/RefreshTokenResponse' }
+                      user: {
+                        type: 'object',
+                        properties: {
+                          id: { type: 'string', format: 'uuid' },
+                          email: { type: 'string', format: 'email' },
+                          name: { type: 'string' },
+                          role: { type: 'string', enum: ['user', 'admin'] },
+                          isEmailVerified: { type: 'boolean' },
+                          lastLoginAt: { type: 'string', format: 'date-time' },
+                          createdAt: { type: 'string', format: 'date-time' },
+                          updatedAt: { type: 'string', format: 'date-time' }
+                        }
+                      },
+                      session: {
+                        type: 'object',
+                        properties: {
+                          id: { type: 'string', format: 'uuid' },
+                          token: { type: 'string' },
+                          expiresAt: { type: 'string', format: 'date-time' }
+                        }
+                      }
                     }
-                  }
-                ]
+                  },
+                  message: { type: 'string', example: 'Token refreshed successfully' }
+                }
               }
             }
           }
         },
         401: {
-          description: 'Unauthorized - invalid refresh token',
+          description: 'Token refresh failed',
           content: {
             'application/json': {
-              schema: { $ref: '#/components/schemas/ErrorResponse' }
-            }
-          }
-        }
-      }
-    }
-  })
-  .post("/logout", async ({ body, set }) => {
-    try {
-      const authHandler = container.authHandler;
-      await authHandler.logoutUser.execute(body as any);
-      
-      const response = ResponseUtil.success(
-        { message: "Logout successful" },
-        "User logged out successfully"
-      );
-      
-      set.status = 200;
-      return response;
-    } catch (error) {
-      const response = ResponseUtil.error(
-        error instanceof Error ? error.message : "Logout failed",
-        "Failed to logout user",
-        400
-      );
-      
-      set.status = 400;
-      return response;
-    }
-  }, {
-    detail: {
-      tags: ['Auth'],
-      summary: 'Logout user',
-      description: 'Logout user and optionally revoke refresh token',
-      requestBody: {
-        required: true,
-        content: {
-          'application/json': {
-            schema: {
-              type: 'object',
-              required: ['userId'],
-              properties: {
-                userId: {
-                  type: 'string',
-                  format: 'uuid',
-                  example: '123e4567-e89b-12d3-a456-426614174000',
-                  description: 'User ID'
-                },
-                refreshToken: {
-                  type: 'string',
-                  example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
-                  description: 'Refresh token to revoke (optional)'
+              schema: {
+                type: 'object',
+                properties: {
+                  success: { type: 'boolean', example: false },
+                  error: { type: 'string' },
+                  code: { type: 'string' }
                 }
               }
             }
           }
         }
-      },
-      responses: {
-        200: {
-          description: 'Logout successful',
-          content: {
-            'application/json': {
-              schema: {
-                allOf: [
-                  { $ref: '#/components/schemas/ApiResponse' },
-                  {
-                    type: 'object',
-                    properties: {
-                      data: {
-                        type: 'object',
-                        properties: {
-                          message: { type: 'string', example: 'Logout successful' }
-                        }
-                      }
-                    }
-                  }
-                ]
-              }
-            }
-          }
-        },
-        400: {
-          description: 'Bad request',
-          content: {
-            'application/json': {
-              schema: { $ref: '#/components/schemas/ErrorResponse' }
-            }
-          }
-        }
       }
     }
   })
-  .get("/me", async ({ headers, set }) => {
+  
+  // Get Session
+  .get("/session", async ({ headers, set }) => {
     try {
       const authHeader = headers.authorization;
-      
       if (!authHeader || !authHeader.startsWith('Bearer ')) {
-        const response = ResponseUtil.unauthorized('Missing or invalid authorization header');
         set.status = 401;
-        return response;
+        return ResponseUtil.error("Authorization header required", "UNAUTHORIZED");
       }
-
-      const token = authHeader.substring(7);
-      const authHandler = container.authHandler;
-      const user = await authHandler.getCurrentUser.execute(token);
-
-      const response = ResponseUtil.success(
-        { user },
-        "User information retrieved successfully"
+      
+      const sessionToken = authHeader.substring(7);
+      const authRepository = new AuthRepository();
+      const authService = new AuthService(
+        authRepository,
+        container.passwordHasher,
+        container.tokenGenerator,
+        container.auditLogger
       );
       
-      set.status = 200;
-      return response;
+      const result = await authService.getSession(sessionToken);
+      if (!result) {
+        set.status = 401;
+        return ResponseUtil.error("Invalid or expired session", "INVALID_SESSION");
+      }
+      
+      return ResponseUtil.success(
+        {
+          user: {
+            id: result.user.id,
+            email: result.user.email,
+            name: result.user.name,
+            role: result.user.role,
+            isEmailVerified: result.user.isEmailVerified,
+            lastLoginAt: result.user.lastLoginAt,
+            createdAt: result.user.createdAt,
+            updatedAt: result.user.updatedAt,
+          },
+          session: result.session,
+        },
+        "Session retrieved successfully"
+      );
     } catch (error) {
-      const response = ResponseUtil.unauthorized(
-        error instanceof Error ? error.message : "Unauthorized"
-      );
-      
       set.status = 401;
-      return response;
+      return ResponseUtil.error(
+        error instanceof Error ? error.message : "Session retrieval failed",
+        "SESSION_ERROR"
+      );
     }
   }, {
     detail: {
       tags: ['Auth'],
-      summary: 'Get current user',
-      description: 'Get current user information using access token',
+      summary: 'Get session',
+      description: 'Get current user session information',
       security: [{ bearerAuth: [] }],
       responses: {
         200: {
-          description: 'User information retrieved successfully',
+          description: 'Session retrieved successfully',
           content: {
             'application/json': {
               schema: {
-                allOf: [
-                  { $ref: '#/components/schemas/ApiResponse' },
-                  {
+                type: 'object',
+                properties: {
+                  success: { type: 'boolean', example: true },
+                  data: {
                     type: 'object',
                     properties: {
-                      data: {
+                      user: {
                         type: 'object',
                         properties: {
-                          user: { $ref: '#/components/schemas/User' }
+                          id: { type: 'string', format: 'uuid' },
+                          email: { type: 'string', format: 'email' },
+                          name: { type: 'string' },
+                          role: { type: 'string', enum: ['user', 'admin'] },
+                          isEmailVerified: { type: 'boolean' },
+                          lastLoginAt: { type: 'string', format: 'date-time' },
+                          createdAt: { type: 'string', format: 'date-time' },
+                          updatedAt: { type: 'string', format: 'date-time' }
+                        }
+                      },
+                      session: {
+                        type: 'object',
+                        properties: {
+                          id: { type: 'string', format: 'uuid' },
+                          token: { type: 'string' },
+                          expiresAt: { type: 'string', format: 'date-time' }
                         }
                       }
                     }
-                  }
-                ]
+                  },
+                  message: { type: 'string', example: 'Session retrieved successfully' }
+                }
               }
             }
           }
         },
         401: {
-          description: 'Unauthorized - invalid or missing token',
+          description: 'Invalid or expired session',
           content: {
             'application/json': {
-              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              schema: {
+                type: 'object',
+                properties: {
+                  success: { type: 'boolean', example: false },
+                  error: { type: 'string' },
+                  code: { type: 'string' }
+                }
+              }
             }
           }
         }

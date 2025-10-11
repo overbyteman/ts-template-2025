@@ -22,7 +22,9 @@
     "test:email": "bun run scripts/test-email.ts",
     "test:audit": "bun run scripts/test-audit.ts",
     "test:observability": "bun run scripts/test-observability.ts",
-    "migrate:audit": "bun run scripts/create-audit-table.ts"
+    "migrate:audit": "bun run scripts/create-audit-table.ts",
+    "migrate:auth": "bun run scripts/create-auth-tables.ts",
+    "test:auth": "bun run scripts/test-auth.ts"
   },
   "dependencies": {
     "@casl/ability": "^6.7.3",
@@ -34,6 +36,7 @@
     "@opentelemetry/sdk-node": "^0.206.0",
     "@opentelemetry/semantic-conventions": "^1.37.0",
     "bcryptjs": "^3.0.2",
+    "better-auth": "^1.3.27",
     "dotenv": "^17.2.3",
     "drizzle-orm": "^0.44.6",
     "drizzle-zod": "^0.8.3",
