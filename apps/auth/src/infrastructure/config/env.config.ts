@@ -141,7 +141,7 @@ function getEnvArray(key: string, defaultValue?: string[]): string[] {
 
 export const envConfig: EnvConfig = {
   database: {
-    url: getEnvVar('DATABASE_URL', 'sqlite:./auth.db'),
+    url: getEnvVar('DATABASE_URL', 'postgresql://auth_user:auth_password@localhost:5432/auth_dev'),
     host: getEnvVar('DATABASE_HOST', 'localhost'),
     port: getEnvNumber('DATABASE_PORT', 5432),
     name: getEnvVar('DATABASE_NAME', 'auth_db'),

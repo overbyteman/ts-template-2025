@@ -1,5 +1,7 @@
 import { AuthUserEntity } from '../entities/auth-user.entity';
 import { AuthRepository, PasswordHasher, TokenGenerator } from '../interfaces';
+import { PasswordHashResult } from '../interfaces/password-hasher.interface';
+import { PQCJWTResult } from '../interfaces/token-generator.interface';
 import { EventBus } from '../../infrastructure/events/event-bus';
 import { NotificationService } from '../../infrastructure/notifications/notification-service';
 import { AuditLogger } from '../../infrastructure/audit/audit-log';
@@ -12,8 +14,8 @@ export interface LoginRequest {
 
 export interface LoginResponse {
   user: AuthUserEntity;
-  accessToken: string;
-  refreshToken: string;
+  accessToken: PQCJWTResult;
+  refreshToken: PQCJWTResult;
 }
 
 export interface RegisterRequest {

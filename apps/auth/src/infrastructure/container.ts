@@ -1,16 +1,11 @@
-import { BcryptPasswordHasher } from './services/bcrypt-password-hasher';
-import { JwtTokenGenerator } from './services/jwt-token-generator';
-import { DrizzleAuthRepository } from './repositories/drizzle-auth-repository';
-import { AuthService } from '../domain/services/auth.service';
-import { AuthHandler } from '../application/handlers/auth.handler';
-import { PasswordHasher } from '../domain/interfaces/password-hasher.interface';
-import { TokenGenerator } from '../domain/interfaces/token-generator.interface';
-import { AuthRepository } from '../domain/interfaces/auth-repository.interface';
-import { authConfig } from './config/auth.config';
+import { PQCPasswordHasher } from './security/pqc-password-hasher';
+import { PQCTokenGenerator } from './security/pqc-token-generator';
+import { UserRepository } from './repositories/user.repository';
+import { PasswordHasher } from '../../../libs/domain/src/interfaces/password-hasher.interface';
+import { TokenGenerator } from '../../../libs/domain/src/interfaces/token-generator.interface';
+import { AuthRepository } from '../../domain/interfaces/auth-repository.interface';
 import { MemoryCacheService, CacheService } from './cache/memory-cache';
 import { UserCacheService, MemoryUserCacheService } from './cache/user-cache';
-import { CachedAuthRepository } from './repositories/cached-auth-repository';
-import { CachedTokenGenerator } from './auth/cached-token-generator';
 import { ConsoleLogger, Logger } from './logging/logger';
 import { PinoLogger } from './logging/pino-logger';
 import { EmailValidatorImpl, EmailValidator } from './validation/email-validator';
@@ -23,8 +18,6 @@ export class Container {
   private _passwordHasher: PasswordHasher | null = null;
   private _tokenGenerator: TokenGenerator | null = null;
   private _authRepository: AuthRepository | null = null;
-  private _authService: AuthService | null = null;
-  private _authHandler: AuthHandler | null = null;
   private _cacheService: CacheService | null = null;
   private _userCacheService: UserCacheService | null = null;
   private _logger: Logger | null = null;
@@ -44,56 +37,23 @@ export class Container {
 
   get passwordHasher(): PasswordHasher {
     if (!this._passwordHasher) {
-      this._passwordHasher = new BcryptPasswordHasher(authConfig.bcryptRounds);
+      this._passwordHasher = new PQCPasswordHasher();
     }
     return this._passwordHasher;
   }
 
   get tokenGenerator(): TokenGenerator {
     if (!this._tokenGenerator) {
-      // Use cached token generator for better performance
-      const jwtGenerator = new JwtTokenGenerator(
-        authConfig.secret,
-        authConfig.accessTokenExpiresIn,
-        authConfig.refreshTokenExpiresIn
-      );
-      this._tokenGenerator = new CachedTokenGenerator(jwtGenerator, this.userCacheService);
+      this._tokenGenerator = new PQCTokenGenerator();
     }
     return this._tokenGenerator;
   }
 
   get authRepository(): AuthRepository {
     if (!this._authRepository) {
-      // Use cached repository for better performance
-      const drizzleRepo = new DrizzleAuthRepository();
-      this._authRepository = new CachedAuthRepository(drizzleRepo, this.userCacheService);
+      this._authRepository = new UserRepository();
     }
     return this._authRepository;
-  }
-
-  get authService(): AuthService {
-    if (!this._authService) {
-      this._authService = new AuthService(
-        this.authRepository,
-        this.passwordHasher,
-        this.tokenGenerator,
-        this.eventBus,
-        this.notificationService,
-        this.auditLogger
-      );
-    }
-    return this._authService;
-  }
-
-  get authHandler(): AuthHandler {
-    if (!this._authHandler) {
-      this._authHandler = new AuthHandler(
-        this.authService,
-        this.authRepository,
-        this.tokenGenerator
-      );
-    }
-    return this._authHandler;
   }
 
   get cacheService(): CacheService {
@@ -148,11 +108,8 @@ export class Container {
 
   get auditLogger(): AuditLogger {
     if (!this._auditLogger) {
-      // Use DatabaseAuditLogger for production, ConsoleAuditLogger for development
-      const isDevelopment = process.env.NODE_ENV === 'development';
-      this._auditLogger = isDevelopment 
-        ? new ConsoleAuditLogger() 
-        : new DatabaseAuditLogger();
+      // Always use DatabaseAuditLogger for now
+      this._auditLogger = new DatabaseAuditLogger();
     }
     return this._auditLogger;
   }

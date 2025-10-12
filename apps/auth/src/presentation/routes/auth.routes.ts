@@ -1,8 +1,8 @@
 import { Elysia } from "elysia";
 import { ResponseUtil } from '@shared/utils/response.util';
 import { container } from '../../infrastructure/container';
-import { AuthService } from '../../infrastructure/auth/auth-service';
-import { AuthRepository } from '../../infrastructure/repositories/auth-repository';
+import { PQCAuthService } from '../../application/services/pqc-auth.service';
+import { UserRepository } from '../../infrastructure/repositories/user.repository';
 import { validationMiddleware } from '../middlewares/validation.middleware';
 
 export const authRoutes = new Elysia({ prefix: "/auth" })
@@ -10,29 +10,30 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
   // Sign Up
   .post("/signup", async ({ body, set }) => {
     try {
-      const authRepository = new AuthRepository();
-      const authService = new AuthService(
+      const authRepository = new UserRepository();
+      const authService = new PQCAuthService(
         authRepository,
         container.passwordHasher,
         container.tokenGenerator,
+        container.eventBus,
+        container.notificationService,
         container.auditLogger
       );
       
-      const result = await authService.signUp(body as any);
+      const result = await authService.register(body as any);
       
       const response = ResponseUtil.success(
         {
           user: {
-            id: result.user.id,
-            email: result.user.email,
-            name: result.user.name,
-            role: result.user.role,
-            isEmailVerified: result.user.isEmailVerified,
-            lastLoginAt: result.user.lastLoginAt,
-            createdAt: result.user.createdAt,
-            updatedAt: result.user.updatedAt,
-          },
-          session: result.session,
+            id: result.id,
+            email: result.email,
+            name: result.name,
+            role: result.role,
+            isEmailVerified: result.isEmailVerified,
+            lastLoginAt: result.lastLoginAt,
+            createdAt: result.passwordHash.timestamp,
+            updatedAt: result.passwordHash.timestamp,
+          }
         },
         "User registered successfully"
       );
@@ -57,7 +58,7 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
           'application/json': {
             schema: {
               type: 'object',
-              required: ['email', 'password'],
+              required: ['email', 'password', 'name'],
               properties: {
                 email: { 
                   type: 'string', 
@@ -68,6 +69,15 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
                   type: 'string', 
                   minLength: 6,
                   example: 'password123'
+                },
+                name: {
+                  type: 'string',
+                  example: 'John Doe'
+                },
+                role: {
+                  type: 'string',
+                  enum: ['user', 'admin'],
+                  example: 'user'
                 }
               }
             }
@@ -97,14 +107,6 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
                           lastLoginAt: { type: 'string', format: 'date-time' },
                           createdAt: { type: 'string', format: 'date-time' },
                           updatedAt: { type: 'string', format: 'date-time' }
-                        }
-                      },
-                      session: {
-                        type: 'object',
-                        properties: {
-                          id: { type: 'string', format: 'uuid' },
-                          token: { type: 'string' },
-                          expiresAt: { type: 'string', format: 'date-time' }
                         }
                       }
                     }
@@ -137,15 +139,21 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
   // Sign In
   .post("/signin", async ({ body, set }) => {
     try {
-      const authRepository = new AuthRepository();
-      const authService = new AuthService(
+      const authRepository = new UserRepository();
+      console.log('🔍 Container audit logger:', { 
+        hasAuditLogger: !!container.auditLogger,
+        type: container.auditLogger?.constructor?.name 
+      });
+      const authService = new PQCAuthService(
         authRepository,
         container.passwordHasher,
         container.tokenGenerator,
+        container.eventBus,
+        container.notificationService,
         container.auditLogger
       );
       
-      const result = await authService.signIn(body as any);
+      const result = await authService.login(body as any);
       
       const response = ResponseUtil.success(
         {
@@ -156,10 +164,11 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
             role: result.user.role,
             isEmailVerified: result.user.isEmailVerified,
             lastLoginAt: result.user.lastLoginAt,
-            createdAt: result.user.createdAt,
-            updatedAt: result.user.updatedAt,
+            createdAt: result.user.passwordHash.timestamp,
+            updatedAt: result.user.passwordHash.timestamp,
           },
-          session: result.session,
+          accessToken: result.accessToken,
+          refreshToken: result.refreshToken,
         },
         "Login successful"
       );
@@ -224,11 +233,23 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
                           updatedAt: { type: 'string', format: 'date-time' }
                         }
                       },
-                      session: {
+                      accessToken: {
                         type: 'object',
                         properties: {
-                          id: { type: 'string', format: 'uuid' },
                           token: { type: 'string' },
+                          algorithm: { type: 'string' },
+                          securityLevel: { type: 'string' },
+                          hybridMode: { type: 'boolean' },
+                          expiresAt: { type: 'string', format: 'date-time' }
+                        }
+                      },
+                      refreshToken: {
+                        type: 'object',
+                        properties: {
+                          token: { type: 'string' },
+                          algorithm: { type: 'string' },
+                          securityLevel: { type: 'string' },
+                          hybridMode: { type: 'boolean' },
                           expiresAt: { type: 'string', format: 'date-time' }
                         }
                       }
@@ -269,11 +290,13 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
       }
       
       const sessionToken = authHeader.substring(7);
-      const authRepository = new AuthRepository();
-      const authService = new AuthService(
+      const authRepository = new UserRepository();
+      const authService = new PQCAuthService(
         authRepository,
         container.passwordHasher,
         container.tokenGenerator,
+        container.eventBus,
+        container.notificationService,
         container.auditLogger
       );
       
@@ -331,11 +354,13 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
   // Refresh Token
   .post("/refresh", async ({ body, set }) => {
     try {
-      const authRepository = new AuthRepository();
-      const authService = new AuthService(
+      const authRepository = new UserRepository();
+      const authService = new PQCAuthService(
         authRepository,
         container.passwordHasher,
         container.tokenGenerator,
+        container.eventBus,
+        container.notificationService,
         container.auditLogger
       );
       
@@ -456,11 +481,13 @@ export const authRoutes = new Elysia({ prefix: "/auth" })
       }
       
       const sessionToken = authHeader.substring(7);
-      const authRepository = new AuthRepository();
-      const authService = new AuthService(
+      const authRepository = new UserRepository();
+      const authService = new PQCAuthService(
         authRepository,
         container.passwordHasher,
         container.tokenGenerator,
+        container.eventBus,
+        container.notificationService,
         container.auditLogger
       );
       

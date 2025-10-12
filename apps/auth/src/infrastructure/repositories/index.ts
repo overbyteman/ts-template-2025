@@ -1,1 +1,2 @@
-export * from './drizzle-auth-repository';
+export { UserRepository } from './user.repository';
+export { AuthRepository } from '../../domain/interfaces/auth-repository.interface';

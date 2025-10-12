@@ -1,13 +1,13 @@
-import { AuditLogRepository, DrizzleAuditLogRepository } from '../repositories/audit-log-repository';
-import { AuditLog, NewAuditLog, AuditLogQuery, AuditLogActionType, AuditLogResourceType } from '../database/schemas/audit-log.schema';
+import { Database, AuditLog, NewAuditLog } from '../database/schema';
+import { AuditLogRepository } from '../repositories/audit-log.repository';
 
 export interface AuditLogger {
-  log(auditLog: Omit<NewAuditLog, 'id' | 'timestamp' | 'createdAt' | 'updatedAt'>): Promise<void>;
+  log(auditLog: Omit<NewAuditLog, 'id' | 'timestamp' | 'created_at' | 'updated_at'>): Promise<void>;
   findByUserId(userId: string, limit?: number, offset?: number): Promise<AuditLog[]>;
-  findByAction(action: AuditLogActionType, limit?: number, offset?: number): Promise<AuditLog[]>;
-  findByResource(resource: AuditLogResourceType, limit?: number, offset?: number): Promise<AuditLog[]>;
+  findByAction(action: string, limit?: number, offset?: number): Promise<AuditLog[]>;
+  findByResource(resource: string, limit?: number, offset?: number): Promise<AuditLog[]>;
   findByDateRange(startDate: Date, endDate: Date, limit?: number, offset?: number): Promise<AuditLog[]>;
-  query(query: AuditLogQuery): Promise<{ logs: AuditLog[]; total: number }>;
+  query(query: any): Promise<{ logs: AuditLog[]; total: number }>;
   deleteOldLogs(olderThan: Date): Promise<number>;
   getStats(): Promise<{
     totalLogs: number;
@@ -18,24 +18,24 @@ export interface AuditLogger {
 }
 
 export class ConsoleAuditLogger implements AuditLogger {
-  async log(auditLog: Omit<NewAuditLog, 'id' | 'timestamp' | 'createdAt' | 'updatedAt'>): Promise<void> {
+  async log(auditLog: Omit<NewAuditLog, 'id' | 'timestamp' | 'created_at' | 'updated_at'>): Promise<void> {
     const log: AuditLog = {
       id: crypto.randomUUID(),
       timestamp: new Date(),
-      createdAt: new Date(),
-      updatedAt: new Date(),
+      created_at: new Date(),
+      updated_at: new Date(),
       ...auditLog
     };
 
     console.log(`🔍 Audit Log:`, {
       id: log.id,
-      userId: log.userId,
+      user_id: log.user_id,
       action: log.action,
       resource: log.resource,
-      resourceId: log.resourceId,
+      resource_id: log.resource_id,
       timestamp: log.timestamp.toISOString(),
-      ipAddress: log.ipAddress,
-      userAgent: log.userAgent,
+      ip_address: log.ip_address,
+      user_agent: log.user_agent,
       details: log.details
     });
   }
@@ -45,12 +45,12 @@ export class ConsoleAuditLogger implements AuditLogger {
     return [];
   }
 
-  async findByAction(action: AuditLogActionType, limit: number = 100, offset: number = 0): Promise<AuditLog[]> {
+  async findByAction(action: string, limit: number = 100, offset: number = 0): Promise<AuditLog[]> {
     console.log(`🔍 Finding audit logs for action: ${action} (limit: ${limit}, offset: ${offset})`);
     return [];
   }
 
-  async findByResource(resource: AuditLogResourceType, limit: number = 100, offset: number = 0): Promise<AuditLog[]> {
+  async findByResource(resource: string, limit: number = 100, offset: number = 0): Promise<AuditLog[]> {
     console.log(`🔍 Finding audit logs for resource: ${resource} (limit: ${limit}, offset: ${offset})`);
     return [];
   }
@@ -60,7 +60,7 @@ export class ConsoleAuditLogger implements AuditLogger {
     return [];
   }
 
-  async query(query: AuditLogQuery): Promise<{ logs: AuditLog[]; total: number }> {
+  async query(query: any): Promise<{ logs: AuditLog[]; total: number }> {
     console.log(`🔍 Querying audit logs with filters:`, query);
     return { logs: [], total: 0 };
   }
@@ -90,29 +90,22 @@ export class DatabaseAuditLogger implements AuditLogger {
   private repository: AuditLogRepository;
 
   constructor(repository?: AuditLogRepository) {
-    this.repository = repository || new DrizzleAuditLogRepository();
+    this.repository = repository || new AuditLogRepository();
   }
 
-  async log(auditLog: Omit<NewAuditLog, 'id' | 'timestamp' | 'createdAt' | 'updatedAt'>): Promise<void> {
+  async log(auditLog: Omit<NewAuditLog, 'id' | 'timestamp' | 'created_at' | 'updated_at'>): Promise<void> {
     try {
-      const newAuditLog: NewAuditLog = {
-        ...auditLog,
-        timestamp: new Date(),
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-
-      const savedLog = await this.repository.create(newAuditLog);
-      
+      console.log(`🔍 DatabaseAuditLogger.log called with:`, auditLog);
+      const savedLog = await this.repository.create(auditLog);
       console.log(`🔍 Audit Log saved:`, {
         id: savedLog.id,
-        userId: savedLog.userId,
+        user_id: savedLog.user_id,
         action: savedLog.action,
         resource: savedLog.resource,
-        resourceId: savedLog.resourceId,
+        resource_id: savedLog.resource_id,
         timestamp: savedLog.timestamp.toISOString(),
-        ipAddress: savedLog.ipAddress,
-        userAgent: savedLog.userAgent
+        ip_address: savedLog.ip_address,
+        user_agent: savedLog.user_agent
       });
     } catch (error) {
       console.error('❌ Failed to save audit log:', error);
@@ -124,6 +117,7 @@ export class DatabaseAuditLogger implements AuditLogger {
 
   async findByUserId(userId: string, limit: number = 100, offset: number = 0): Promise<AuditLog[]> {
     try {
+      console.log(`🔍 Finding audit logs for user: ${userId}`);
       return await this.repository.findByUserId(userId, limit, offset);
     } catch (error) {
       console.error('❌ Failed to find audit logs by user ID:', error);
@@ -131,8 +125,9 @@ export class DatabaseAuditLogger implements AuditLogger {
     }
   }
 
-  async findByAction(action: AuditLogActionType, limit: number = 100, offset: number = 0): Promise<AuditLog[]> {
+  async findByAction(action: string, limit: number = 100, offset: number = 0): Promise<AuditLog[]> {
     try {
+      console.log(`🔍 Finding audit logs for action: ${action}`);
       return await this.repository.findByAction(action, limit, offset);
     } catch (error) {
       console.error('❌ Failed to find audit logs by action:', error);
@@ -140,8 +135,9 @@ export class DatabaseAuditLogger implements AuditLogger {
     }
   }
 
-  async findByResource(resource: AuditLogResourceType, limit: number = 100, offset: number = 0): Promise<AuditLog[]> {
+  async findByResource(resource: string, limit: number = 100, offset: number = 0): Promise<AuditLog[]> {
     try {
+      console.log(`🔍 Finding audit logs for resource: ${resource}`);
       return await this.repository.findByResource(resource, limit, offset);
     } catch (error) {
       console.error('❌ Failed to find audit logs by resource:', error);
@@ -151,6 +147,7 @@ export class DatabaseAuditLogger implements AuditLogger {
 
   async findByDateRange(startDate: Date, endDate: Date, limit: number = 100, offset: number = 0): Promise<AuditLog[]> {
     try {
+      console.log(`🔍 Finding audit logs from ${startDate.toISOString()} to ${endDate.toISOString()}`);
       return await this.repository.findByDateRange(startDate, endDate, limit, offset);
     } catch (error) {
       console.error('❌ Failed to find audit logs by date range:', error);
@@ -158,8 +155,9 @@ export class DatabaseAuditLogger implements AuditLogger {
     }
   }
 
-  async query(query: AuditLogQuery): Promise<{ logs: AuditLog[]; total: number }> {
+  async query(query: any): Promise<{ logs: AuditLog[]; total: number }> {
     try {
+      console.log(`🔍 Querying audit logs with filters:`, query);
       return await this.repository.query(query);
     } catch (error) {
       console.error('❌ Failed to query audit logs:', error);
@@ -169,6 +167,7 @@ export class DatabaseAuditLogger implements AuditLogger {
 
   async deleteOldLogs(olderThan: Date): Promise<number> {
     try {
+      console.log(`🔍 Deleting audit logs older than: ${olderThan.toISOString()}`);
       return await this.repository.deleteOldLogs(olderThan);
     } catch (error) {
       console.error('❌ Failed to delete old audit logs:', error);
@@ -183,6 +182,7 @@ export class DatabaseAuditLogger implements AuditLogger {
     logsByDay: Array<{ date: string; count: number }>;
   }> {
     try {
+      console.log(`🔍 Getting audit log statistics`);
       return await this.repository.getStats();
     } catch (error) {
       console.error('❌ Failed to get audit log stats:', error);
@@ -206,13 +206,13 @@ export class AuditLogHelper {
     userAgent?: string
   ): Promise<void> {
     await auditLogger.log({
-      userId,
-      action: 'USER_REGISTER' as AuditLogActionType,
-      resource: 'User' as AuditLogResourceType,
-      resourceId: userId,
-      details: { email },
-      ipAddress,
-      userAgent
+      user_id: userId,
+      action: 'USER_REGISTER',
+      resource: 'User',
+      resource_id: userId,
+      details: JSON.stringify({ email }),
+      ip_address: ipAddress || null,
+      user_agent: userAgent || null
     });
   }
 
@@ -224,13 +224,13 @@ export class AuditLogHelper {
     userAgent?: string
   ): Promise<void> {
     await auditLogger.log({
-      userId,
-      action: 'USER_LOGIN' as AuditLogActionType,
-      resource: 'User' as AuditLogResourceType,
-      resourceId: userId,
-      details: { email },
-      ipAddress,
-      userAgent
+      user_id: userId,
+      action: 'USER_LOGIN',
+      resource: 'User',
+      resource_id: userId,
+      details: JSON.stringify({ email }),
+      ip_address: ipAddress || null,
+      user_agent: userAgent || null
     });
   }
 
@@ -241,13 +241,13 @@ export class AuditLogHelper {
     userAgent?: string
   ): Promise<void> {
     await auditLogger.log({
-      userId,
-      action: 'USER_LOGOUT' as AuditLogActionType,
-      resource: 'User' as AuditLogResourceType,
-      resourceId: userId,
-      details: {},
-      ipAddress,
-      userAgent
+      user_id: userId,
+      action: 'USER_LOGOUT',
+      resource: 'User',
+      resource_id: userId,
+      details: JSON.stringify({}),
+      ip_address: ipAddress || null,
+      user_agent: userAgent || null
     });
   }
 
@@ -258,13 +258,13 @@ export class AuditLogHelper {
     userAgent?: string
   ): Promise<void> {
     await auditLogger.log({
-      userId,
-      action: 'PASSWORD_CHANGE' as AuditLogActionType,
-      resource: 'Auth' as AuditLogResourceType,
-      resourceId: userId,
-      details: {},
-      ipAddress,
-      userAgent
+      user_id: userId,
+      action: 'PASSWORD_CHANGE',
+      resource: 'Auth',
+      resource_id: userId,
+      details: JSON.stringify({}),
+      ip_address: ipAddress || null,
+      user_agent: userAgent || null
     });
   }
 
@@ -276,13 +276,13 @@ export class AuditLogHelper {
     userAgent?: string
   ): Promise<void> {
     await auditLogger.log({
-      userId: undefined, // No user ID for failed login
-      action: 'LOGIN_FAILED' as AuditLogActionType,
-      resource: 'Auth' as AuditLogResourceType,
-      resourceId: email,
-      details: { email, reason },
-      ipAddress,
-      userAgent
+      user_id: null, // No user ID for failed login
+      action: 'LOGIN_FAILED',
+      resource: 'Auth',
+      resource_id: email,
+      details: JSON.stringify({ email, reason }),
+      ip_address: ipAddress || null,
+      user_agent: userAgent || null
     });
   }
 
@@ -293,13 +293,13 @@ export class AuditLogHelper {
     userAgent?: string
   ): Promise<void> {
     await auditLogger.log({
-      userId,
-      action: 'TOKEN_REFRESH' as AuditLogActionType,
-      resource: 'Token' as AuditLogResourceType,
-      resourceId: userId,
-      details: {},
-      ipAddress,
-      userAgent
+      user_id: userId,
+      action: 'TOKEN_REFRESH',
+      resource: 'Token',
+      resource_id: userId,
+      details: JSON.stringify({}),
+      ip_address: ipAddress || null,
+      user_agent: userAgent || null
     });
   }
 }

@@ -1,6 +1,6 @@
 import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
 import { SimpleSpanProcessor, BatchSpanProcessor } from '@opentelemetry/sdk-trace-base';
-import { ConsoleSpanExporter, FileSpanExporter } from '@opentelemetry/sdk-trace-base';
+import { ConsoleSpanExporter } from '@opentelemetry/sdk-trace-base';
 import { Resource } from '@opentelemetry/resources';
 import { SemanticResourceAttributes } from '@opentelemetry/semantic-conventions';
 import { trace } from '@opentelemetry/api';
@@ -50,13 +50,14 @@ export class TracingService {
         this.provider.addSpanProcessor(processor);
       }
 
-      if (this.config.enableFileExporter && this.config.filePath) {
-        const fileExporter = new FileSpanExporter(this.config.filePath);
-        const processor = this.config.batchProcessing 
-          ? new BatchSpanProcessor(fileExporter)
-          : new SimpleSpanProcessor(fileExporter);
-        this.provider.addSpanProcessor(processor);
-      }
+      // File exporter removed - not available in current OpenTelemetry version
+      // if (this.config.enableFileExporter && this.config.filePath) {
+      //   const fileExporter = new FileSpanExporter(this.config.filePath);
+      //   const processor = this.config.batchProcessing 
+      //     ? new BatchSpanProcessor(fileExporter)
+      //     : new SimpleSpanProcessor(fileExporter);
+      //   this.provider.addSpanProcessor(processor);
+      // }
 
       // Register the provider
       this.provider.register();

@@ -6,7 +6,7 @@ import { authConfig } from "../config/auth.config";
 // Configuração do better-auth
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
-    provider: "sqlite",
+    provider: "postgresql",
   }),
   secret: authConfig.secret,
   baseURL: process.env.BASE_URL || "http://localhost:3001",

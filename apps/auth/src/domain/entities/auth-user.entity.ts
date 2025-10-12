@@ -47,6 +47,21 @@ export class AuthUserEntity implements AuthUser {
     );
   }
 
+  static reconstruct(data: Omit<AuthUser, 'refreshTokens'> & { id: string; createdAt: Date; updatedAt: Date }): AuthUserEntity {
+    return new AuthUserEntity(
+      data.id,
+      data.email,
+      data.name,
+      data.role,
+      data.createdAt,
+      data.updatedAt,
+      data.passwordHash,
+      data.isEmailVerified,
+      data.lastLoginAt,
+      []
+    );
+  }
+
   addRefreshToken(token: string, expiresAt: Date): void {
     const refreshToken: RefreshToken = {
       id: crypto.randomUUID(),

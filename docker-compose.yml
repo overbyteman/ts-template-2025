@@ -1,27 +1,24 @@
 version: '3.8'
 
 services:
-  # Auth Service
-  auth:
+  # Auth Service - Development (PostgreSQL)
+  auth-dev:
     build:
       context: .
-      dockerfile: apps/auth/Dockerfile
-    container_name: ts-template-2025-auth
+      dockerfile: apps/auth/Dockerfile.dev
+    container_name: ts-template-2025-auth-dev
     ports:
       - "3001:3001"
-    environment:
-      - NODE_ENV=production
-      - PORT=3001
-      - LOG_LEVEL=info
-      - DATABASE_URL=file:./data/auth.db
-      - AUTH_SECRET=${AUTH_SECRET:-your-secret-key-here}
-      - JWT_SECRET=${JWT_SECRET:-your-jwt-secret-here}
-      - REFRESH_TOKEN_SECRET=${REFRESH_TOKEN_SECRET:-your-refresh-secret-here}
+    env_file:
+      - apps/auth/env.dev
     volumes:
-      - auth_data:/app/data
-      - auth_logs:/app/logs
+      - ./apps/auth/src:/app/src:ro
+      - ./libs:/app/libs:ro
+      - auth_dev_data:/app/data
+      - auth_dev_logs:/app/logs
+      - /app/node_modules  # Anonymous volume to prevent overwriting
     networks:
-      - ts-template-network
+      - ts-template-dev-network
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3001/health"]
@@ -31,101 +28,92 @@ services:
       start_period: 30s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.auth.rule=Host(`auth.localhost`)"
-      - "traefik.http.routers.auth.entrypoints=web"
-      - "traefik.http.services.auth.loadbalancer.server.port=3001"
+      - "traefik.http.routers.auth-dev.rule=Host(`localhost`)"
+      - "traefik.http.routers.auth-dev.entrypoints=web"
+      - "traefik.http.services.auth-dev.loadbalancer.server.port=3001"
+      - "traefik.http.routers.auth-dev.priority=1"
 
-  # Database (SQLite via volume)
-  # Note: SQLite is file-based, so we use volumes for persistence
-  # For production, consider using PostgreSQL or MySQL
+  # Database for development (PostgreSQL)
+  postgres:
+    image: postgres:15-alpine
+    container_name: ts-template-2025-postgres-dev
+    environment:
+      - POSTGRES_DB=auth_dev
+      - POSTGRES_USER=auth_user
+      - POSTGRES_PASSWORD=auth_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+    networks:
+      - ts-template-dev-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U auth_user -d auth_dev"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
 
-  # Reverse Proxy (Traefik) - Optional
-  traefik:
+  # Redis for caching and sessions
+  # redis:
+  #   image: redis:7-alpine
+  #   container_name: ts-template-2025-redis-dev
+  #   ports:
+  #     - "6379:6379"
+  #   volumes:
+  #     - redis_dev_data:/data
+  #   networks:
+  #     - ts-template-dev-network
+  #   restart: unless-stopped
+  #   healthcheck:
+  #     test: ["CMD", "redis-cli", "ping"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+
+  # Mailhog for email testing
+  # mailhog:
+  #   image: mailhog/mailhog:latest
+  #   container_name: ts-template-2025-mailhog-dev
+  #   ports:
+  #     - "1025:1025"  # SMTP
+  #     - "8025:8025"  # Web UI
+  #   networks:
+  #     - ts-template-dev-network
+  #   restart: unless-stopped
+
+  # Traefik for development
+  traefik-dev:
     image: traefik:v3.0
-    container_name: ts-template-2025-traefik
+    container_name: ts-template-2025-traefik-dev
     command:
       - "--api.insecure=true"
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
       - "--entrypoints.web.address=:80"
+      - "--log.level=DEBUG"
     ports:
       - "80:80"
       - "8080:8080"  # Traefik dashboard
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     networks:
-      - ts-template-network
-    profiles:
-      - proxy
-
-  # Monitoring (Prometheus) - Optional
-  prometheus:
-    image: prom/prometheus:latest
-    container_name: ts-template-2025-prometheus
-    ports:
-      - "9090:9090"
-    volumes:
-      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
-      - prometheus_data:/prometheus
-    command:
-      - '--config.file=/etc/prometheus/prometheus.yml'
-      - '--storage.tsdb.path=/prometheus'
-      - '--web.console.libraries=/etc/prometheus/console_libraries'
-      - '--web.console.templates=/etc/prometheus/consoles'
-      - '--storage.tsdb.retention.time=200h'
-      - '--web.enable-lifecycle'
-    networks:
-      - ts-template-network
-    profiles:
-      - monitoring
-
-  # Logging (Grafana Loki) - Optional
-  loki:
-    image: grafana/loki:latest
-    container_name: ts-template-2025-loki
-    ports:
-      - "3100:3100"
-    volumes:
-      - ./monitoring/loki-config.yml:/etc/loki/local-config.yaml
-      - loki_data:/loki
-    command: -config.file=/etc/loki/local-config.yaml
-    networks:
-      - ts-template-network
-    profiles:
-      - monitoring
-
-  # Visualization (Grafana) - Optional
-  grafana:
-    image: grafana/grafana:latest
-    container_name: ts-template-2025-grafana
-    ports:
-      - "3000:3000"
-    environment:
-      - GF_SECURITY_ADMIN_PASSWORD=admin
-    volumes:
-      - grafana_data:/var/lib/grafana
-      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
-      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
-    networks:
-      - ts-template-network
-    profiles:
-      - monitoring
+      - ts-template-dev-network
+    restart: unless-stopped
 
 volumes:
-  auth_data:
+  auth_dev_data:
     driver: local
-  auth_logs:
+  auth_dev_logs:
     driver: local
-  prometheus_data:
+  postgres_dev_data:
     driver: local
-  loki_data:
-    driver: local
-  grafana_data:
+  redis_dev_data:
     driver: local
 
 networks:
-  ts-template-network:
+  ts-template-dev-network:
     driver: bridge
     ipam:
       config:
-        - subnet: 172.20.0.0/16
+        - subnet: 172.21.0.0/16

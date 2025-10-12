@@ -1,7 +1,6 @@
 import { Elysia } from "elysia";
 import { ResponseUtil } from '@shared/utils/response.util';
 import { container } from '../../infrastructure/container';
-import { AuditLogQuery, auditLogQuerySchema } from '../../infrastructure/database/schemas/audit-log.schema';
 
 export const auditRoutes = new Elysia({ prefix: "/audit" })
   .get("/logs", async ({ query, set }) => {
@@ -9,17 +8,17 @@ export const auditRoutes = new Elysia({ prefix: "/audit" })
       const auditLogger = container.auditLogger;
       
       // Parse and validate query parameters
-      const queryParams = auditLogQuerySchema.parse({
-        userId: query.userId,
-        action: query.action,
-        resource: query.resource,
-        startDate: query.startDate,
-        endDate: query.endDate,
+      const queryParams = {
+        userId: query.userId as string,
+        action: query.action as string,
+        resource: query.resource as string,
+        startDate: query.startDate ? new Date(query.startDate as string) : undefined,
+        endDate: query.endDate ? new Date(query.endDate as string) : undefined,
         limit: query.limit ? parseInt(query.limit as string) : 100,
         offset: query.offset ? parseInt(query.offset as string) : 0,
-        sortBy: query.sortBy || 'timestamp',
-        sortOrder: query.sortOrder || 'desc',
-      });
+        sortBy: (query.sortBy as string) || 'timestamp',
+        sortOrder: (query.sortOrder as string) || 'desc',
+      };
 
       const result = await auditLogger.query(queryParams);
       

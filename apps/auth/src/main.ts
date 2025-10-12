@@ -7,9 +7,13 @@ import { auditRoutes } from './presentation/routes/audit.routes';
 import { observability } from './presentation/middlewares/observability.middleware';
 import { enhancedObservability } from './presentation/middlewares/enhanced-observability.middleware';
 import { performance } from './presentation/middlewares/performance.middleware';
+import { mtlsMiddleware, mtlsLoggingMiddleware } from './presentation/middlewares/mtls.middleware';
 import { serverConfig } from './infrastructure/config/server.config';
 import { validateEnvConfig } from './infrastructure/config/env.config';
 import { openTelemetryService } from './infrastructure/observability/opentelemetry';
+import { MTLSConfigManager } from './infrastructure/security/mtls.config';
+import { PQCConfigManager } from './infrastructure/security/pqc.config';
+import { connectDatabase, checkDatabaseHealth } from './infrastructure/database/connection';
 
 // Validate environment configuration on startup
 try {
@@ -19,10 +23,22 @@ try {
   process.exit(1);
 }
 
+// Initialize database connection
+async function initializeDatabase() {
+  try {
+    await connectDatabase();
+  } catch (error) {
+    console.error('❌ Database initialization failed:', error);
+    process.exit(1);
+  }
+}
+
 const app = new Elysia()
   .use(cors())
   .use(enhancedObservability)
   .use(performance)
+  .use(mtlsMiddleware)
+  .use(mtlsLoggingMiddleware)
   .use(openapi({
     info: {
       title: 'Auth Service API',
@@ -316,6 +332,96 @@ const app = new Elysia()
       }
     }
   })
+  .get('/health/detailed', async () => {
+    try {
+      const container = (await import('./infrastructure/container')).container;
+      
+      // Check all services
+      const [emailHealth, auditHealth, observabilityHealth, performanceHealth, databaseHealth] = await Promise.allSettled([
+        container.notificationService.healthCheck(),
+        container.auditLogger.getStats().then(stats => ({ status: 'healthy', provider: 'database', totalLogs: stats.totalLogs })),
+        Promise.resolve({
+          status: openTelemetryService.isReady() ? 'healthy' : 'unhealthy',
+          provider: 'opentelemetry',
+          traceId: openTelemetryService.getCurrentTraceId(),
+          spanId: openTelemetryService.getCurrentSpanId()
+        }),
+        Promise.resolve({
+          status: 'healthy',
+          provider: 'system',
+          memory: (() => {
+            const memoryUsage = process.memoryUsage();
+            return {
+              rss: Math.round(memoryUsage.rss / 1024 / 1024) + 'MB',
+              heapUsed: Math.round(memoryUsage.heapUsed / 1024 / 1024) + 'MB',
+              heapTotal: Math.round(memoryUsage.heapTotal / 1024 / 1024) + 'MB',
+              external: Math.round(memoryUsage.external / 1024 / 1024) + 'MB'
+            };
+          })(),
+          uptime: Math.round(process.uptime()) + 's',
+          cpu: process.cpuUsage()
+        }),
+        checkDatabaseHealth()
+      ]);
+
+      const services = {
+        email: emailHealth.status === 'fulfilled' ? emailHealth.value : { status: 'unhealthy', error: emailHealth.reason?.message },
+        audit: auditHealth.status === 'fulfilled' ? auditHealth.value : { status: 'unhealthy', error: auditHealth.reason?.message },
+        observability: observabilityHealth.status === 'fulfilled' ? observabilityHealth.value : { status: 'unhealthy', error: observabilityHealth.reason?.message },
+        performance: performanceHealth.status === 'fulfilled' ? performanceHealth.value : { status: 'unhealthy', error: performanceHealth.reason?.message },
+        database: databaseHealth.status === 'fulfilled' ? { status: databaseHealth.value ? 'healthy' : 'unhealthy', provider: 'postgresql' } : { status: 'unhealthy', error: databaseHealth.reason?.message }
+      };
+
+      const overallStatus = Object.values(services).every(service => service.status === 'healthy') ? 'healthy' : 'unhealthy';
+
+      return {
+        status: overallStatus,
+        service: 'auth',
+        timestamp: new Date().toISOString(),
+        services
+      };
+    } catch (error) {
+      return {
+        status: 'unhealthy',
+        service: 'auth',
+        error: error instanceof Error ? error.message : 'Unknown error',
+        timestamp: new Date().toISOString()
+      };
+    }
+  }, {
+    detail: {
+      tags: ['Health'],
+      summary: 'Detailed health check',
+      description: 'Comprehensive health check for all services including email, audit, observability, performance, and database',
+      responses: {
+        200: {
+          description: 'Detailed health status for all services',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  status: { type: 'string', enum: ['healthy', 'unhealthy'] },
+                  service: { type: 'string', example: 'auth' },
+                  timestamp: { type: 'string', format: 'date-time' },
+                  services: {
+                    type: 'object',
+                    properties: {
+                      email: { type: 'object' },
+                      audit: { type: 'object' },
+                      observability: { type: 'object' },
+                      performance: { type: 'object' },
+                      database: { type: 'object' }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  })
   .onError(({ error, set }) => {
     console.error('Error:', error);
     set.status = 500;
@@ -328,10 +434,45 @@ const app = new Elysia()
 
 const port = serverConfig.port;
 
-app.listen(port, () => {
-  console.log(`🚀 Auth Service running on port ${port}`);
-  console.log(`📚 Scalar documentation available at http://localhost:${port}/docs`);
-  console.log(`📋 OpenAPI spec available at http://localhost:${port}/docs/json`);
+// Initialize mTLS and PQC configurations
+const mtlsConfig = MTLSConfigManager.getInstance();
+const pqcConfig = PQCConfigManager.getInstance();
+
+// Log security configuration
+console.log('🔐 Security Configuration:');
+console.log(`   mTLS: ${mtlsConfig.isEnabled() ? '✅ Enabled' : '❌ Disabled'}`);
+console.log(`   PQC: ${pqcConfig.isEnabled() ? '✅ Enabled' : '❌ Disabled'}`);
+if (pqcConfig.isEnabled()) {
+  console.log(`   PQC Hybrid Mode: ${pqcConfig.isHybridMode() ? '✅ Enabled' : '❌ Disabled'}`);
+  console.log(`   Supported PQC Ciphers: ${pqcConfig.getSupportedCiphers().length}`);
+}
+
+// Start server with mTLS configuration
+const serverOptions = mtlsConfig.isEnabled() ? {
+  port,
+  ...mtlsConfig.getServerOptions(),
+} : { port };
+
+// Start server
+async function startServer() {
+  await initializeDatabase();
+  
+  app.listen(serverOptions, () => {
+    console.log(`🚀 Auth Service running on port ${port}`);
+    console.log(`📚 Scalar documentation available at http://localhost:${port}/docs`);
+    console.log(`📋 OpenAPI spec available at http://localhost:${port}/docs/json`);
+    
+    if (mtlsConfig.isEnabled()) {
+      console.log(`🔐 mTLS enabled - Client certificates required`);
+      console.log(`🔐 Server certificate: apps/auth/certs/server-cert.pem`);
+      console.log(`🔐 CA certificate: apps/auth/certs/ca-cert.pem`);
+    }
+  });
+}
+
+startServer().catch((error) => {
+  console.error('❌ Failed to start server:', error);
+  process.exit(1);
 });
 
 export default app;
