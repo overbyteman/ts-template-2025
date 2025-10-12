@@ -242,6 +242,34 @@ export class DatabaseClient {
     }
   }
 
+  async findUserByRefreshToken(token: string): Promise<User | null> {
+    const client = await this.pool.connect();
+    try {
+      const result = await client.query(
+        `SELECT u.* FROM users u 
+         INNER JOIN refresh_tokens rt ON u.id = rt.user_id 
+         WHERE rt.token_hash = $1 AND rt.expires_at > NOW()`,
+        [token]
+      );
+      return result.rows[0] || null;
+    } finally {
+      client.release();
+    }
+  }
+
+  async saveRefreshToken(userId: string, token: string, expiresAt: Date): Promise<void> {
+    const client = await this.pool.connect();
+    try {
+      await client.query(
+        `INSERT INTO refresh_tokens (user_id, token_hash, expires_at) 
+         VALUES ($1, $2, $3)`,
+        [userId, token, expiresAt]
+      );
+    } finally {
+      client.release();
+    }
+  }
+
   // Health check
   async healthCheck(): Promise<boolean> {
     try {

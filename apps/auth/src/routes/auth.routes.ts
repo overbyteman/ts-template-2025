@@ -34,9 +34,12 @@ const logoutUserUseCase = new LogoutUserUseCaseImpl(
   container.tokenGenerator
 );
 
+console.log('🔐 Creating GetCurrentUserUseCase with container.tokenGenerator:', !!container.tokenGenerator);
 const getCurrentUserUseCase = new GetCurrentUserUseCaseImpl(
-  container.authRepository
+  container.authRepository,
+  container.tokenGenerator
 );
+console.log('🔐 GetCurrentUserUseCase created successfully');
 
 // Create service and controller
 const authService = new AuthService(

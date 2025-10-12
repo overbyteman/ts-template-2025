@@ -20,4 +20,5 @@ export interface AuthRepository extends Repository<AuthUserEntity, string> {
   updateLastLogin(userId: string, loginAt: Date): Promise<void>;
   revokeRefreshToken(userId: string, tokenId: string): Promise<void>;
   revokeAllRefreshTokens(userId: string): Promise<void>;
+  saveRefreshToken(userId: string, token: string, expiresAt: Date): Promise<void>;
 }

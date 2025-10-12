@@ -4,6 +4,7 @@ import { PQCConfigManager } from './pqc.config';
 import { ml_dsa65, ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import { slh_dsa_sha2_192f } from '@noble/post-quantum/slh-dsa.js';
 import { loggerFactory } from '../../../observability/src/logging/logger-factory';
+import { TokenResult } from '@domain/interfaces/token-generator.interface';
 
 const logger = loggerFactory.createLogger();
 
@@ -45,8 +46,8 @@ export class PQCJWTService {
   private static instance: PQCJWTService;
   private config: PQCJWTConfig;
   private pqcConfig: PQCConfigManager;
-  private privateKey: string;
-  private publicKey: string;
+  private privateKey: string = '';
+  private publicKey: string = '';
 
   private constructor() {
     logger.info('🔐 PQCJWTService constructor called');
@@ -125,7 +126,7 @@ export class PQCJWTService {
   /**
    * Sign JWT with PQC algorithm
    */
-  public async sign(payload: Partial<PQCJWTPayload>, type: 'access' | 'refresh' = 'access'): Promise<PQCJWTResult> {
+  public async sign(payload: Partial<PQCJWTPayload>, type: 'access' | 'refresh' = 'access'): Promise<TokenResult> {
     const now = Math.floor(Date.now() / 1000);
     const expirationTime = type === 'access' ? this.config.expirationTime : this.config.refreshExpirationTime;
 
@@ -155,10 +156,13 @@ export class PQCJWTService {
 
     return {
       token,
-      payload: jwtPayload,
-      signature,
       algorithm: this.config.algorithm,
       expiresAt: new Date(jwtPayload.exp * 1000),
+      metadata: {
+        payload: jwtPayload,
+        signature,
+        type
+      }
     };
   }
 
@@ -543,7 +547,7 @@ export class PQCJWTService {
       },
     };
 
-    return algorithms[algorithm] || {
+    return algorithms[algorithm as keyof typeof algorithms] || {
       name: 'Unknown',
       security: 'Unknown',
       description: 'Unknown algorithm',
@@ -564,7 +568,7 @@ export class PQCJWTService {
     email: string, 
     role: string, 
     claims: Record<string, any> = {}
-  ): Promise<PQCJWTResult> {
+  ): Promise<TokenResult> {
     const payload: Partial<PQCJWTPayload> = {
       sub: userId,
       claims: {
@@ -577,7 +581,7 @@ export class PQCJWTService {
     return await this.sign(payload, 'access');
   }
 
-  async generateRefreshToken(userId: string): Promise<PQCJWTResult> {
+  async generateRefreshToken(userId: string): Promise<TokenResult> {
     const payload: Partial<PQCJWTPayload> = {
       sub: userId,
       claims: {

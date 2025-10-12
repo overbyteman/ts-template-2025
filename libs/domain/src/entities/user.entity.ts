@@ -1,3 +1,5 @@
+import { PasswordHashResult } from '../interfaces/password-hasher.interface';
+
 export interface User {
   id: string;
   email: string;
@@ -24,7 +26,7 @@ export interface UserAttributes {
 }
 
 export interface AuthUser extends User {
-  passwordHash: string;
+  passwordHash: PasswordHashResult;
   isEmailVerified: boolean;
   lastLoginAt?: Date;
   refreshTokens: RefreshToken[];
@@ -229,7 +231,7 @@ export class AuthUserEntity extends UserEntity implements AuthUser {
     role: 'admin' | 'user',
     createdAt: Date,
     updatedAt: Date,
-    public readonly passwordHash: string,
+    public readonly passwordHash: PasswordHashResult,
     public readonly isEmailVerified: boolean,
     public readonly lastLoginAt: Date | undefined,
     public readonly refreshTokens: RefreshToken[]

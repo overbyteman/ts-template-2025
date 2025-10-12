@@ -30,7 +30,7 @@ export class RegisterUserUseCaseImpl implements RegisterUserUseCase {
     // Criar usuário
     const user = AuthUserEntity.create({
       email: request.email,
-      passwordHash: passwordHashResult.hash,
+      passwordHash: passwordHashResult,
       name: request.name,
       role: request.role || 'user',
       isEmailVerified: false

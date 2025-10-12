@@ -14,24 +14,35 @@ export class RefreshTokenUseCaseImpl implements RefreshTokenUseCase {
     this.validateRefreshTokenRequest(request);
 
     // Verificar se o refresh token é válido
-    const payload = await this.tokenGenerator.verifyRefreshToken(request.refreshToken);
-    if (!payload) {
+    const verificationResult = await this.tokenGenerator.verifyRefreshToken(request.refreshToken);
+    if (!verificationResult.valid || !verificationResult.payload) {
       throw new Error('Invalid refresh token');
     }
 
-    // Buscar usuário
-    const user = await this.authRepository.findById(payload.userId);
+    // Buscar usuário pelo refresh token
+    const user = await this.authRepository.findByRefreshToken(request.refreshToken);
     if (!user) {
       throw new Error('User not found');
     }
 
-    // Gerar novos tokens
-    const accessToken = await this.tokenGenerator.generateAccessToken(user.id);
-    const refreshToken = await this.tokenGenerator.generateRefreshToken(user.id);
+    // Gerar novos tokens usando PQC
+    const accessTokenResult = await this.tokenGenerator.generateAccessToken(
+      user.id, 
+      user.email, 
+      user.role, 
+      { 
+        name: user.name,
+        isEmailVerified: user.isEmailVerified 
+      }
+    );
+    const refreshTokenResult = await this.tokenGenerator.generateRefreshToken(user.id);
+
+    // Salvar novo refresh token no banco
+    await this.authRepository.saveRefreshToken(user.id, refreshTokenResult.token, refreshTokenResult.expiresAt);
 
     return {
-      accessToken,
-      refreshToken
+      accessToken: accessTokenResult.token,
+      refreshToken: refreshTokenResult.token
     };
   }
 

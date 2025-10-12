@@ -22,15 +22,26 @@ export class LoginUserUseCaseImpl implements LoginUserUseCase {
       throw new Error('Invalid credentials');
     }
 
-    // Verificar senha
+    // Verificar senha usando PQC
     const isPasswordValid = await this.passwordHasher.verify(request.password, user.passwordHash);
     if (!isPasswordValid) {
       throw new Error('Invalid credentials');
     }
 
-    // Gerar tokens
-    const accessTokenResult = await this.tokenGenerator.generateAccessToken(user.id);
+    // Gerar tokens usando PQC
+    const accessTokenResult = await this.tokenGenerator.generateAccessToken(
+      user.id, 
+      user.email, 
+      user.role, 
+      { 
+        name: user.name,
+        isEmailVerified: user.isEmailVerified 
+      }
+    );
     const refreshTokenResult = await this.tokenGenerator.generateRefreshToken(user.id);
+
+    // Salvar refresh token no banco
+    await this.authRepository.saveRefreshToken(user.id, refreshTokenResult.token, refreshTokenResult.expiresAt);
 
     // Atualizar último login
     await this.authRepository.updateLastLogin(user.id, new Date());

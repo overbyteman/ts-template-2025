@@ -37,7 +37,9 @@ export class Container {
 
   get tokenGenerator(): TokenGenerator {
     if (!this._tokenGenerator) {
+      console.log('🔐 Creating PQCJWTService instance...');
       this._tokenGenerator = PQCJWTService.getInstance();
+      console.log('🔐 PQCJWTService instance created:', !!this._tokenGenerator);
     }
     return this._tokenGenerator;
   }

@@ -81,7 +81,7 @@ export class UserRepository implements AuthRepository {
         email: user.email,
         name: user.name,
         role: user.role,
-        password_hash: user.passwordHash,
+        password_hash: user.passwordHash.hash,
         password_salt: null,
         password_algorithm: 'argon2id',
         password_parameters: null,
@@ -112,6 +112,15 @@ export class UserRepository implements AuthRepository {
     return results.map(user => this.mapToAuthUserEntity(user));
   }
 
+  async findByRefreshToken(token: string): Promise<AuthUserEntity | null> {
+    logger.info('🔍 UserRepository.findByRefreshToken called with:', { token: token.substring(0, 20) + '...' });
+    const result = await db.findUserByRefreshToken(token);
+    logger.info('🔍 UserRepository.findByRefreshToken result:', { found: !!result, id: result?.id });
+    if (!result) return null;
+    
+    return this.mapToAuthUserEntity(result);
+  }
+
   private mapToAuthUserEntity(user: User): AuthUserEntity {
     return AuthUserEntity.reconstruct({
       id: user.id,
@@ -122,8 +131,8 @@ export class UserRepository implements AuthRepository {
       updatedAt: user.updated_at,
       passwordHash: {
         hash: user.password_hash,
-        salt: user.password_salt,
-        algorithm: user.password_algorithm,
+        salt: user.password_salt || '',
+        algorithm: user.password_algorithm || 'argon2id',
         parameters: user.password_parameters ? JSON.parse(user.password_parameters) : {},
         timestamp: user.created_at,
       },
@@ -148,5 +157,11 @@ export class UserRepository implements AuthRepository {
     logger.info('🔍 UserRepository.revokeAllRefreshTokens called with:', { userId });
     await db.revokeAllRefreshTokens(userId);
     logger.info('✅ All refresh tokens revoked');
+  }
+
+  async saveRefreshToken(userId: string, token: string, expiresAt: Date): Promise<void> {
+    logger.info('🔍 UserRepository.saveRefreshToken called with:', { userId, expiresAt });
+    await db.saveRefreshToken(userId, token, expiresAt);
+    logger.info('✅ Refresh token saved');
   }
 }

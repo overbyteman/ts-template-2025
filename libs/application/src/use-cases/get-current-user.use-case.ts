@@ -13,12 +13,15 @@ export class GetCurrentUserUseCaseImpl implements GetCurrentUserUseCase {
     // Validações de entrada
     this.validateToken(token);
 
-    const tokenData = await this.tokenGenerator.verifyAccessToken(token);
-    if (!tokenData) {
+    console.log('🔐 GetCurrentUserUseCase - tokenGenerator:', !!this.tokenGenerator);
+    console.log('🔐 GetCurrentUserUseCase - verifyAccessToken method:', typeof this.tokenGenerator?.verifyAccessToken);
+
+    const verificationResult = await this.tokenGenerator.verifyAccessToken(token);
+    if (!verificationResult.valid || !verificationResult.payload) {
       throw new Error('Invalid or expired token');
     }
 
-    const user = await this.authRepository.findById(tokenData.payload.userId);
+    const user = await this.authRepository.findById(verificationResult.payload.sub);
     if (!user) {
       throw new Error('User not found');
     }
