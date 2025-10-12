@@ -360,8 +360,8 @@ docker-compose -f docker-compose.prod.yml down
 ## 📊 **Monitoramento**
 
 ### **Health Checks:**
-- **Local**: http://localhost:3001/health
-- **Dev**: http://localhost:3001/health
+- **Local**: http://localhost:3333/health
+- **Dev**: http://localhost:3333/health
 - **Stage**: http://auth-stage.example.com/health
 - **Prod**: https://auth.example.com/health
 

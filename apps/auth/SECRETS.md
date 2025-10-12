@@ -58,7 +58,7 @@ The Auth Service uses environment variables for configuration and secrets manage
 
 | Variable | Description | Default | Required |
 |----------|-------------|---------|----------|
-| `PORT` | Server port | `3001` | ❌ |
+| `PORT` | Server port | `3333` | ❌ |
 | `HOST` | Server host | `localhost` | ❌ |
 | `NODE_ENV` | Environment | `development` | ❌ |
 | `CORS_ORIGIN` | CORS origin | `*` | ❌ |

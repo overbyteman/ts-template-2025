@@ -41,7 +41,11 @@ export class MTLSConfigManager {
   }
 
   private loadConfig(): MTLSConfig {
-    const certsPath = join(process.cwd(), 'apps/auth/certs');
+    // Handle both cases: running from root or from apps/auth directory
+    const isInAuthDir = process.cwd().endsWith('apps/auth');
+    const certsPath = isInAuthDir 
+      ? join(process.cwd(), 'certs')
+      : join(process.cwd(), 'certs'); // In Docker, certs are mounted at /app/certs
     
     try {
       return {
@@ -116,6 +120,25 @@ export class MTLSConfigManager {
       minVersion: this.config.options.minVersion,
       maxVersion: this.config.options.maxVersion,
       ciphers: this.config.options.ciphers.join(':'),
+    };
+  }
+
+  public getTlsOptions() {
+    if (!this.config.enabled) {
+      return {};
+    }
+
+    return {
+      key: this.config.server.key,
+      cert: this.config.server.cert,
+      ca: this.config.ca.cert,
+      requestCert: this.config.options.requestCert,
+      rejectUnauthorized: this.config.options.rejectUnauthorized,
+      minVersion: this.config.options.minVersion,
+      maxVersion: this.config.options.maxVersion,
+      ciphers: this.config.options.ciphers.join(':'),
+      // HTTP/2 configuration
+      alpnProtocols: ['h2', 'http/1.1'], // HTTP/2 with fallback to HTTP/1.1
     };
   }
 

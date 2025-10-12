@@ -96,7 +96,7 @@ docker-compose -f docker-compose.dev.yml up -d --build
 ## 📊 **Serviços Disponíveis**
 
 ### **Core Services**
-- **auth**: Serviço de autenticação (porta 3001)
+- **auth**: Serviço de autenticação (porta 3333)
 - **postgres**: Banco de dados PostgreSQL (porta 5432)
 - **redis**: Cache e sessões (porta 6379)
 
@@ -116,7 +116,7 @@ docker-compose -f docker-compose.dev.yml up -d --build
 ```bash
 # Produção
 NODE_ENV=production
-PORT=3001
+PORT=3333
 LOG_LEVEL=info
 DATABASE_URL=file:./data/auth.db
 AUTH_SECRET=your-secret-key
@@ -125,7 +125,7 @@ REFRESH_TOKEN_SECRET=your-refresh-secret
 
 # Desenvolvimento
 NODE_ENV=development
-PORT=3001
+PORT=3333
 LOG_LEVEL=debug
 DATABASE_URL=file:./data/auth-dev.db
 AUTH_SECRET=dev-secret-key
@@ -156,19 +156,19 @@ networks:
 ### **Aplicação**
 ```bash
 # Health check básico
-curl http://localhost:3001/health
+curl http://localhost:3333/health
 
 # Health check de performance
-curl http://localhost:3001/health/performance
+curl http://localhost:3333/health/performance
 
 # Health check de observabilidade
-curl http://localhost:3001/health/observability
+curl http://localhost:3333/health/observability
 ```
 
 ### **Docker Health Check**
 ```dockerfile
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
-  CMD curl -f http://localhost:3001/health || exit 1
+  CMD curl -f http://localhost:3333/health || exit 1
 ```
 
 ## 📈 **Monitoramento**
@@ -214,7 +214,7 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
 ./scripts/docker-run.sh -d
 
 # 3. Verificar saúde
-curl http://localhost:3001/health
+curl http://localhost:3333/health
 ```
 
 ### **Production Deployment**
@@ -258,7 +258,7 @@ docker stats ts-template-2025-auth
 ### **Health check falha**
 ```bash
 # Verificar conectividade
-docker exec ts-template-2025-auth curl localhost:3001/health
+docker exec ts-template-2025-auth curl localhost:3333/health
 
 # Verificar portas
 docker port ts-template-2025-auth
@@ -276,7 +276,7 @@ docker stats
 docker logs ts-template-2025-auth | grep "Slow request"
 
 # Verificar métricas
-curl http://localhost:3001/health/performance
+curl http://localhost:3333/health/performance
 ```
 
 ## 📚 **Comandos Úteis**

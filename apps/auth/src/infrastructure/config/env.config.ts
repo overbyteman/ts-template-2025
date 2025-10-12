@@ -159,7 +159,7 @@ export const envConfig: EnvConfig = {
   },
   
   server: {
-    port: getEnvNumber('PORT', 3001),
+    port: getEnvNumber('PORT', 3333),
     host: getEnvVar('HOST', 'localhost'),
     nodeEnv: getEnvVar('NODE_ENV', 'development'),
     corsOrigin: getEnvVar('CORS_ORIGIN', '*'),
@@ -196,7 +196,7 @@ export const envConfig: EnvConfig = {
   
   security: {
     encryptionKey: getEnvVar('ENCRYPTION_KEY'),
-    corsAllowedOrigins: getEnvArray('CORS_ALLOWED_ORIGINS', ['http://localhost:3000', 'http://localhost:3001']),
+    corsAllowedOrigins: getEnvArray('CORS_ALLOWED_ORIGINS', ['http://localhost:3000', 'http://localhost:3333']),
     corsAllowedMethods: getEnvArray('CORS_ALLOWED_METHODS', ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']),
     corsAllowedHeaders: getEnvArray('CORS_ALLOWED_HEADERS', ['Content-Type', 'Authorization', 'X-Requested-With']),
     helmetCspEnabled: getEnvBoolean('HELMET_CSP_ENABLED', false),

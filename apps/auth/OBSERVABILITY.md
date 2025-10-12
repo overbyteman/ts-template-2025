@@ -163,7 +163,7 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
 
 ```bash
 # Verificar status da observabilidade
-curl http://localhost:3001/health/observability
+curl http://localhost:3333/health/observability
 
 # Resposta:
 {
@@ -208,7 +208,7 @@ bun run test:observability
 
 ```bash
 # Fazer requisições e verificar logs
-curl -X POST http://localhost:3001/auth/register \
+curl -X POST http://localhost:3333/auth/register \
   -H "Content-Type: application/json" \
   -d '{"email":"test@example.com","password":"123456","name":"Test User"}'
 
@@ -260,7 +260,7 @@ curl -X POST http://localhost:3001/auth/register \
 LOG_LEVEL=debug bun run dev
 
 # Verificar status da observabilidade
-curl http://localhost:3001/health/observability
+curl http://localhost:3333/health/observability
 ```
 
 ## 🚀 **Próximos Passos**

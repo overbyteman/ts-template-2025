@@ -330,10 +330,10 @@ const response = await fetch('https://auth.example.com/api/endpoint', {
 ```bash
 # Testar com curl
 curl -v --cert client-cert.pem --key client-key.pem \
-  --cacert ca-cert.pem https://localhost:3001/health
+  --cacert ca-cert.pem https://localhost:3333/health
 
 # Testar com openssl
-openssl s_client -connect localhost:3001 \
+openssl s_client -connect localhost:3333 \
   -cert client-cert.pem -key client-key.pem \
   -CAfile ca-cert.pem -verify_return_error
 ```

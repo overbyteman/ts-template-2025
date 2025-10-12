@@ -600,7 +600,7 @@ Perfeito. Aqui estão **as etapas a partir da 14**, dando continuidade ao plano 
 2. Realize login e obtenha token JWT:
 
    ```bash
-   curl -X POST http://localhost:3001/login -d '{"email":"user@test.com","password":"123"}'
+   curl -X POST http://localhost:3333/login -d '{"email":"user@test.com","password":"123"}'
    ```
 3. Chame endpoint protegido da API:
 

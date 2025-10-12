@@ -12,7 +12,7 @@ bun run generate:openapi
 ```
 
 Este comando:
-- ✅ Conecta ao servidor rodando em `http://localhost:3001`
+- ✅ Conecta ao servidor rodando em `http://localhost:3333`
 - ✅ Baixa a especificação OpenAPI em JSON
 - ✅ Salva em `docs/openapi.json`
 
@@ -57,7 +57,7 @@ bun run serve:docs
 ## 🌐 **Acessando a Documentação**
 
 ### **Documentação Interativa (Scalar)**
-- **URL**: `http://localhost:3001/docs`
+- **URL**: `http://localhost:3333/docs`
 - **Tipo**: Interface interativa com Scalar
 - **Uso**: Teste de endpoints diretamente na interface
 
@@ -67,7 +67,7 @@ bun run serve:docs
 - **Uso**: Compartilhamento e hospedagem
 
 ### **Especificação OpenAPI**
-- **URL**: `http://localhost:3001/docs/json`
+- **URL**: `http://localhost:3333/docs/json`
 - **Tipo**: Especificação JSON pura
 - **Uso**: Integração com ferramentas externas
 
@@ -162,7 +162,7 @@ jobs:
 ### **Erro: "Failed to fetch OpenAPI spec"**
 ```bash
 # Verificar se o servidor está rodando
-curl http://localhost:3001/health
+curl http://localhost:3333/health
 
 # Iniciar servidor se necessário
 bun run dev

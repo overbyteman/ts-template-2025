@@ -8,7 +8,7 @@ async function generateOpenAPISpec() {
 
   try {
     // Fetch OpenAPI spec from running server
-    const response = await fetch('http://localhost:3001/docs/json');
+    const response = await fetch('http://localhost:3333/docs/json');
     
     if (!response.ok) {
       throw new Error(`Failed to fetch OpenAPI spec: ${response.status} ${response.statusText}`);

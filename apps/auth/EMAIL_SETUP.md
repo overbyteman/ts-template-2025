@@ -97,7 +97,7 @@ Os emails serão exibidos no console do servidor.
    ```
 3. **Teste o health check**:
    ```bash
-   curl http://localhost:3001/health/email
+   curl http://localhost:3333/health/email
    ```
 4. **Teste o serviço de email**:
    ```bash

@@ -61,7 +61,7 @@ jobs:
           # Create Artillery config
           cat > artillery-config.yml << EOF
           config:
-            target: 'http://localhost:3001'
+            target: 'http://localhost:3333'
             phases:
               - duration: 60
                 arrivalRate: 10
@@ -144,8 +144,8 @@ jobs:
           
           # Run some load
           for i in {1..100}; do
-            curl -s http://localhost:3001/health > /dev/null
-            curl -s -X POST http://localhost:3001/auth/signup \
+            curl -s http://localhost:3333/health > /dev/null
+            curl -s -X POST http://localhost:3333/auth/signup \
               -H "Content-Type: application/json" \
               -d '{"email":"test'$i'@example.com","password":"password123"}' > /dev/null
           done

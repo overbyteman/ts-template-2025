@@ -26,7 +26,7 @@ VERBOSE=false
 SKIP_PQC=false
 SKIP_MTLS=false
 BASE_URL="http://localhost:80"
-MTLS_URL="https://localhost:3001"
+MTLS_URL="https://localhost:3333"
 
 # Print colored output
 print_header() {
@@ -70,6 +70,7 @@ show_help() {
     echo -e "    ${CYAN}docker:stop${NC}      Stop Docker containers"
     echo -e "    ${CYAN}docker:clean${NC}     Clean Docker resources"
     echo -e "    ${CYAN}docker:logs${NC}      Show Docker logs"
+    echo -e "    ${CYAN}docker:mtls${NC}      Docker with mTLS management"
     echo
     echo -e "  ${GREEN}🌍 Environment${NC}"
     echo -e "    ${CYAN}env:setup${NC}        Setup environment files"
@@ -193,17 +194,9 @@ docker_build() {
             print_info "Building local development image..."
             docker build -f apps/auth/Dockerfile.dev -t ts-template-2025-auth-dev:latest .
             ;;
-        "dev")
-            print_info "Building development image..."
-            docker-compose -f docker-compose.dev.yml build
-            ;;
-        "stage")
-            print_info "Building staging image..."
-            docker-compose -f docker-compose.stage.yml build
-            ;;
-        "prod")
-            print_info "Building production image..."
-            docker build -f apps/auth/Dockerfile -t ts-template-2025-auth:latest .
+        "dev"|"stage"|"prod")
+            print_info "Building unified Docker Compose image..."
+            docker-compose build --no-cache
             ;;
         *)
             print_error "Unknown environment: $ENVIRONMENT"
@@ -218,15 +211,9 @@ docker_run() {
     print_info "Running Docker containers for environment: $ENVIRONMENT"
     
     case $ENVIRONMENT in
-        "dev")
-            print_info "Starting development environment..."
+        "dev"|"stage"|"prod")
+            print_info "Starting unified Docker Compose environment..."
             docker-compose up -d
-            ;;
-        "prod")
-            print_info "Starting production container..."
-            docker run -d --name ts-template-2025-auth-prod \
-                -p 3001:3001 \
-                ts-template-2025-auth:latest
             ;;
         *)
             print_error "Unknown environment: $ENVIRONMENT. Use 'dev' or 'prod'"
@@ -241,12 +228,8 @@ docker_stop() {
     print_info "Stopping Docker containers for environment: $ENVIRONMENT"
     
     case $ENVIRONMENT in
-        "dev")
+        "dev"|"stage"|"prod")
             docker-compose down
-            ;;
-        "prod")
-            docker stop ts-template-2025-auth-prod 2>/dev/null || true
-            docker rm ts-template-2025-auth-prod 2>/dev/null || true
             ;;
         *)
             print_error "Unknown environment: $ENVIRONMENT. Use 'dev' or 'prod'"
@@ -260,18 +243,14 @@ docker_stop() {
 docker_clean() {
     print_info "Cleaning Docker resources..."
     
-    # Stop and remove containers
-    docker stop $(docker ps -aq --filter "name=ts-template-2025") 2>/dev/null || true
-    docker rm $(docker ps -aq --filter "name=ts-template-2025") 2>/dev/null || true
+    # Stop and remove containers using docker-compose
+    docker-compose down -v --remove-orphans 2>/dev/null || true
     
     # Remove images
     docker rmi $(docker images -q --filter "reference=ts-template-2025*") 2>/dev/null || true
     
-    # Remove volumes
-    docker volume rm $(docker volume ls -q --filter "name=ts-template-2025") 2>/dev/null || true
-    
-    # Remove networks
-    docker network rm $(docker network ls -q --filter "name=ts-template-2025") 2>/dev/null || true
+    # Clean up system
+    docker system prune -f
     
     print_success "Docker resources cleaned"
 }
@@ -280,11 +259,8 @@ docker_logs() {
     print_info "Showing Docker logs for environment: $ENVIRONMENT"
     
     case $ENVIRONMENT in
-        "dev")
+        "dev"|"stage"|"prod")
             docker-compose logs -f
-            ;;
-        "prod")
-            docker logs -f ts-template-2025-auth-prod
             ;;
         *)
             print_error "Unknown environment: $ENVIRONMENT. Use 'dev' or 'prod'"
@@ -771,6 +747,14 @@ main() {
         "docker:stop") docker_stop ;;
         "docker:clean") docker_clean ;;
         "docker:logs") docker_logs ;;
+        "docker:mtls") 
+            if [ -f "./scripts/docker-mtls.sh" ]; then
+                ./scripts/docker-mtls.sh "${@:2}"
+            else
+                print_error "docker-mtls.sh script not found"
+                exit 1
+            fi
+            ;;
         
         # Environment commands
         "env:setup") env_setup ;;

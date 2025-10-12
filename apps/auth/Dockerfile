@@ -15,7 +15,7 @@ RUN apk add --no-cache \
 COPY . .
 
 # Install dependencies
-RUN bun install
+RUN bun install --frozen-lockfile
 
 # Build the application using Nx
 RUN bunx nx build auth --prod
@@ -30,39 +30,40 @@ WORKDIR /app
 RUN apk add --no-cache \
     curl \
     ca-certificates \
+    openssl \
     tzdata \
     && rm -rf /var/cache/apk/*
 
-# Create non-root user for security (bun user already exists in base image)
-RUN addgroup -g 1001 -S nodejs || true && \
-    adduser -S appuser -u 1001 -G nodejs || true
+# Create non-root user for security
+RUN addgroup -g 1001 -S nodejs && \
+    adduser -S appuser -u 1001 -G nodejs
 
 # Copy built application from builder stage
 COPY --from=builder --chown=appuser:nodejs /app/dist ./dist
 COPY --from=builder --chown=appuser:nodejs /app/node_modules ./node_modules
-COPY --from=builder --chown=appuser:nodejs /app/package.json ./
+COPY --from=builder --chown=appuser:nodejs /app/apps/auth/package.json ./package.json
 
 # Copy environment template
 COPY --from=builder --chown=appuser:nodejs /app/apps/auth/env.example ./env.example
 
-# Create directories for data persistence
-RUN mkdir -p /app/data /app/logs && \
-    chown -R appuser:nodejs /app/data /app/logs
+# Create directories for certificates and data persistence
+RUN mkdir -p /app/certs /app/data /app/logs && \
+    chown -R appuser:nodejs /app/certs /app/data /app/logs
 
 # Switch to non-root user
 USER appuser
 
 # Set environment variables
 ENV NODE_ENV=production
-ENV PORT=3001
+ENV PORT=3333
 ENV LOG_LEVEL=info
 
 # Expose port
-EXPOSE 3001
+EXPOSE 3333
 
-# Add health check
+# Add health check (supports both HTTP and HTTPS with mTLS)
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
-  CMD curl -f http://localhost:3001/health || exit 1
+  CMD curl -f http://localhost:3333/health || curl -k --cert /app/certs/client-cert.pem --key /app/certs/client-key.pem --cacert /app/certs/ca-cert.pem https://localhost:3333/health || exit 1
 
 # Add labels for metadata
 LABEL maintainer="ts-template-2025"

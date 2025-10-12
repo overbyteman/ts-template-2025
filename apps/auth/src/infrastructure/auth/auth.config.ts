@@ -9,7 +9,7 @@ export const auth = betterAuth({
     provider: "postgresql",
   }),
   secret: authConfig.secret,
-  baseURL: process.env.BASE_URL || "http://localhost:3001",
+  baseURL: process.env.BASE_URL || "http://localhost:3333",
   
   // Configurações de sessão
   session: {

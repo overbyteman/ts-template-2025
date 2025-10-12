@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeAll, afterAll } from 'bun:test';
 
 describe('Auth Integration Tests', () => {
-  const baseUrl = 'http://localhost:3001';
+  const baseUrl = 'http://localhost:3333';
   let authToken: string;
   let refreshToken: string;
   let userId: string;
