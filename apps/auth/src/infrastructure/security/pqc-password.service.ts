@@ -1,6 +1,7 @@
 import * as argon2 from 'argon2';
 import * as crypto from 'crypto';
 import * as forge from 'node-forge';
+import { logger } from '../logging/enhanced-logger';
 
 export interface PQCPasswordConfig {
   algorithm: 'argon2id' | 'pbkdf2-pqc' | 'hybrid';
@@ -86,7 +87,7 @@ export class PQCPasswordService {
           throw new Error(`Unsupported hash algorithm: ${hashResult.algorithm}`);
       }
     } catch (error) {
-      console.error('Password verification error:', error);
+      logger.error('Password verification error:', error);
       return false;
     }
   }

@@ -28,7 +28,7 @@ export class InMemoryEventBus implements EventBus {
       try {
         await handler.handle(event);
       } catch (error) {
-        console.error(`Error handling event ${event.type}:`, error);
+        logger.error(`Error handling event ${event.type}:`, error);
       }
     }
   }

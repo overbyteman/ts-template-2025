@@ -6,6 +6,7 @@ import { EventBus } from '../../infrastructure/events/event-bus';
 import { NotificationService } from '../../infrastructure/notifications/notification-service';
 import { AuditLogger } from '../../infrastructure/audit/audit-log';
 import { UserRegisteredEvent, UserLoggedInEvent, UserLoggedOutEvent } from '../../infrastructure/events/user-events';
+import { logger } from '../../infrastructure/logging/enhanced-logger';
 
 export interface LoginRequest {
   email: string;
@@ -145,9 +146,8 @@ export class PQCAuthService {
     const refreshToken = await this.tokenGenerator.generateRefreshToken(user.id);
 
     // Update last login
-    console.log('🔍 Before updating lastLoginAt - user ID:', user.id);
+    logger.debug('Updating lastLoginAt', { userId: user.id });
     user.lastLoginAt = new Date();
-    console.log('🔍 After updating lastLoginAt - user ID:', user.id);
     await this.authRepository.save(user);
 
     // Publish event
@@ -156,9 +156,8 @@ export class PQCAuthService {
     }
 
     // Audit log
-    console.log('🔍 About to call audit logger:', { hasAuditLogger: !!this.auditLogger });
     if (this.auditLogger) {
-      console.log('🔍 Calling audit logger for USER_LOGIN');
+      logger.audit('USER_LOGIN', { userId: user.id, email: user.email });
       await this.auditLogger.log({
         user_id: user.id,
         action: 'USER_LOGIN',
@@ -174,7 +173,7 @@ export class PQCAuthService {
         user_agent: null
       });
     } else {
-      console.log('❌ No audit logger available');
+      logger.warn('No audit logger available for USER_LOGIN', { userId: user.id });
     }
 
     return { user, accessToken, refreshToken };

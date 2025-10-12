@@ -2,6 +2,7 @@ import { Elysia } from 'elysia';
 import { cors } from '@elysiajs/cors';
 import { swagger } from '@elysiajs/swagger';
 import { openapi } from '@elysiajs/openapi';
+import { logger } from './infrastructure/logging/enhanced-logger';
 import { authRoutes } from './presentation/routes/auth.routes';
 import { auditRoutes } from './presentation/routes/audit.routes';
 import { observability } from './presentation/middlewares/observability.middleware';
@@ -19,7 +20,7 @@ import { connectDatabase, checkDatabaseHealth } from './infrastructure/database/
 try {
   validateEnvConfig();
 } catch (error) {
-  console.error('❌ Environment configuration validation failed:', error);
+  logger.error('Environment configuration validation failed', error as Error);
   process.exit(1);
 }
 
@@ -28,7 +29,7 @@ async function initializeDatabase() {
   try {
     await connectDatabase();
   } catch (error) {
-    console.error('❌ Database initialization failed:', error);
+    logger.error('Database initialization failed', error as Error);
     process.exit(1);
   }
 }
@@ -423,7 +424,7 @@ const app = new Elysia()
     }
   })
   .onError(({ error, set }) => {
-    console.error('Error:', error);
+    logger.error('Error:', error);
     set.status = 500;
     return {
       success: false,
@@ -440,13 +441,12 @@ const mtlsConfig = MTLSConfigManager.getInstance();
 const pqcConfig = PQCConfigManager.getInstance();
 
 // Log security configuration
-console.log('🔐 Security Configuration:');
-console.log(`   mTLS: ${mtlsConfig.isEnabled() ? '✅ Enabled' : '❌ Disabled'}`);
-console.log(`   PQC: ${pqcConfig.isEnabled() ? '✅ Enabled' : '❌ Disabled'}`);
-if (pqcConfig.isEnabled()) {
-  console.log(`   PQC Hybrid Mode: ${pqcConfig.isHybridMode() ? '✅ Enabled' : '❌ Disabled'}`);
-  console.log(`   Supported PQC Ciphers: ${pqcConfig.getSupportedCiphers().length}`);
-}
+logger.info('Security Configuration', {
+  mTLS: mtlsConfig.isEnabled(),
+  PQC: pqcConfig.isEnabled(),
+  PQC_Hybrid_Mode: pqcConfig.isEnabled() ? pqcConfig.isHybridMode() : false,
+  PQC_Ciphers_Count: pqcConfig.isEnabled() ? pqcConfig.getSupportedCiphers().length : 0
+});
 
 // Prevent multiple server starts using global variable
 declare global {
@@ -462,7 +462,7 @@ let serverInstance: any = null;
 // Start server with mTLS configuration
 async function startServer() {
   if (globalThis.__AUTH_SERVER_STARTED__) {
-    console.log('⚠️ Server already started, skipping...');
+    logger.warn('Server already started, skipping...');
     return;
   }
   
@@ -471,7 +471,7 @@ async function startServer() {
   try {
     await initializeDatabase();
   } catch (error) {
-    console.error('❌ Database initialization failed:', error);
+    logger.error('❌ Database initialization failed:', error);
     // Don't exit in development mode, just log the error
     if (process.env.NODE_ENV === 'production') {
       process.exit(1);
@@ -480,9 +480,11 @@ async function startServer() {
   
   // Start HTTP server (always)
   const httpServer = app.listen({ port }, () => {
-    console.log(`🚀 Auth Service HTTP running on port ${port}`);
-    console.log(`📚 Scalar documentation available at http://localhost:${port}/docs`);
-    console.log(`📋 OpenAPI spec available at http://localhost:${port}/docs/json`);
+    logger.info('Auth Service HTTP started', {
+      port,
+      docs_url: `http://localhost:${port}/docs`,
+      openapi_url: `http://localhost:${port}/docs/json`
+    });
   });
   
   // Start HTTPS server with mTLS (if enabled)
@@ -495,13 +497,15 @@ async function startServer() {
     
     const httpsServer = Bun.serve(httpsServerOptions);
     
-    console.log(`🔐 Auth Service HTTPS with mTLS running on port ${httpsPort}`);
-    console.log(`📚 Scalar documentation available at https://localhost:${httpsPort}/docs`);
-    console.log(`📋 OpenAPI spec available at https://localhost:${httpsPort}/docs/json`);
-    console.log(`🔐 mTLS enabled - Client certificates required`);
-    console.log(`🌐 HTTP/2 enabled with fallback to HTTP/1.1`);
-    console.log(`🔐 Server certificate: apps/auth/certs/server-cert.pem`);
-    console.log(`🔐 CA certificate: apps/auth/certs/ca-cert.pem`);
+    logger.info('Auth Service HTTPS with mTLS started', {
+      port: httpsPort,
+      docs_url: `https://localhost:${httpsPort}/docs`,
+      openapi_url: `https://localhost:${httpsPort}/docs/json`,
+      mtls_enabled: true,
+      http2_enabled: true,
+      server_cert: 'apps/auth/certs/server-cert.pem',
+      ca_cert: 'apps/auth/certs/ca-cert.pem'
+    });
     
     serverInstance = { http: httpServer, https: httpsServer };
   } else {
@@ -512,7 +516,7 @@ async function startServer() {
 // Only start server if not in test environment and not already started
 if (process.env.NODE_ENV !== 'test' && !globalThis.__AUTH_SERVER_STARTED__) {
   startServer().catch((error) => {
-    console.error('❌ Failed to start server:', error);
+    logger.error('❌ Failed to start server:', error);
     if (process.env.NODE_ENV === 'production') {
       process.exit(1);
     }
@@ -525,6 +529,6 @@ export default app;
 // Prevent hot reload from restarting the server
 if (import.meta.hot) {
   import.meta.hot.accept(() => {
-    console.log('🔄 Hot reload detected, but server will not restart');
+    logger.info('Hot reload detected, but server will not restart');
   });
 }

@@ -1,4 +1,5 @@
 import { trace, metrics, context, SpanKind, SpanStatusCode } from '@opentelemetry/api';
+import { logger } from '../logging/enhanced-logger';
 
 export class OpenTelemetryService {
   private isInitialized = false;
@@ -20,9 +21,9 @@ export class OpenTelemetryService {
       this.meter = metrics.getMeter('auth-service', '1.0.0');
 
       this.isInitialized = true;
-      console.log('✅ OpenTelemetry initialized successfully (simplified mode)');
+      logger.info('✅ OpenTelemetry initialized successfully (simplified mode)');
     } catch (error) {
-      console.error('❌ Failed to initialize OpenTelemetry:', error);
+      logger.error('❌ Failed to initialize OpenTelemetry:', error);
       // Don't throw error, just log it and continue without tracing
     }
   }
@@ -103,7 +104,7 @@ export class OpenTelemetryService {
   // Shutdown OpenTelemetry
   async shutdown(): Promise<void> {
     this.isInitialized = false;
-    console.log('✅ OpenTelemetry shutdown completed');
+    logger.info('✅ OpenTelemetry shutdown completed');
   }
 
   // Get current trace ID

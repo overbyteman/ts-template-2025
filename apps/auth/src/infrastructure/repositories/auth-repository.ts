@@ -1,4 +1,5 @@
 import postgres from 'postgres';
+import { logger } from './logging/enhanced-logger';
 
 export interface AuthUser {
   id: string;
@@ -33,7 +34,7 @@ export class AuthRepository {
         updatedAt: new Date(user.updated_at),
       };
     } catch (error) {
-      console.error('Error finding user by ID:', error);
+      logger.error('Error finding user by ID:', error);
       return null;
     }
   }
@@ -53,7 +54,7 @@ export class AuthRepository {
         updatedAt: new Date(user.updated_at),
       };
     } catch (error) {
-      console.error('Error finding user by email:', error);
+      logger.error('Error finding user by email:', error);
       return null;
     }
   }
@@ -78,7 +79,7 @@ export class AuthRepository {
         updatedAt: new Date(newUser.updated_at),
       };
     } catch (error) {
-      console.error('Error creating user:', error);
+      logger.error('Error creating user:', error);
       throw error;
     }
   }
@@ -123,7 +124,7 @@ export class AuthRepository {
         updatedAt: new Date(updatedUser.updated_at),
       };
     } catch (error) {
-      console.error('Error updating user:', error);
+      logger.error('Error updating user:', error);
       throw error;
     }
   }
@@ -132,7 +133,7 @@ export class AuthRepository {
     try {
       await this.db`DELETE FROM users WHERE id = ${id}`;
     } catch (error) {
-      console.error('Error deleting user:', error);
+      logger.error('Error deleting user:', error);
       throw error;
     }
   }
@@ -142,7 +143,7 @@ export class AuthRepository {
       const user = await this.findById(id);
       return user !== null;
     } catch (error) {
-      console.error('Error checking user existence:', error);
+      logger.error('Error checking user existence:', error);
       return false;
     }
   }
@@ -152,7 +153,7 @@ export class AuthRepository {
       const user = await this.findByEmail(email);
       return user !== null;
     } catch (error) {
-      console.error('Error checking email existence:', error);
+      logger.error('Error checking email existence:', error);
       return false;
     }
   }

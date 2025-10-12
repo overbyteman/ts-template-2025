@@ -13,20 +13,20 @@ export class ConsoleLogger implements Logger {
   }
 
   info(message: string, meta?: any): void {
-    console.log(this.formatMessage('info', message, meta));
+    logger.info(this.formatMessage('info', message, meta));
   }
 
   warn(message: string, meta?: any): void {
-    console.warn(this.formatMessage('warn', message, meta));
+    logger.warn(this.formatMessage('warn', message, meta));
   }
 
   error(message: string, meta?: any): void {
-    console.error(this.formatMessage('error', message, meta));
+    logger.error(this.formatMessage('error', message, meta));
   }
 
   debug(message: string, meta?: any): void {
     if (process.env.NODE_ENV === 'development') {
-      console.debug(this.formatMessage('debug', message, meta));
+      logger.debug(this.formatMessage('debug', message, meta));
     }
   }
 }

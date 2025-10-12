@@ -3,6 +3,7 @@ import { ml_kem768, ml_kem1024 } from '@noble/post-quantum/ml-kem.js';
 import { ml_dsa65, ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import { slh_dsa_sha2_192f } from '@noble/post-quantum/slh-dsa.js';
 import { XWing } from '@noble/post-quantum/hybrid.js';
+import { logger } from '../logging/enhanced-logger';
 
 export interface PQCConfig {
   enabled: boolean;
@@ -197,7 +198,7 @@ export class PQCConfigManager {
           throw new Error(`Unsupported PQC signature algorithm: ${algorithm}`);
       }
     } catch (error) {
-      console.error(`Failed to verify PQC signature: ${error}`);
+      logger.error(`Failed to verify PQC signature: ${error}`);
       return false;
     }
   }

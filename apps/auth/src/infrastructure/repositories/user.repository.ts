@@ -3,21 +3,22 @@ import { AuthRepository } from '../../domain/interfaces/auth-repository.interfac
 import { AuthUserEntity } from '../../domain/entities/auth-user.entity';
 import { PasswordHashResult } from '../../../libs/domain/src/interfaces/password-hasher.interface';
 import { PQCJWTResult } from '../../../libs/domain/src/interfaces/token-generator.interface';
+import { logger } from '../logging/enhanced-logger';
 
 export class UserRepository implements AuthRepository {
   async findByEmail(email: string): Promise<AuthUserEntity | null> {
-    console.log('🔍 UserRepository.findByEmail called with:', { email });
+    logger.info('🔍 UserRepository.findByEmail called with:', { email });
     const result = await db.findUserByEmail(email);
-    console.log('🔍 UserRepository.findByEmail result:', { found: !!result, id: result?.id, email: result?.email });
+    logger.info('🔍 UserRepository.findByEmail result:', { found: !!result, id: result?.id, email: result?.email });
     if (!result) return null;
     
     return this.mapToAuthUserEntity(result);
   }
 
   async findById(id: string): Promise<AuthUserEntity | null> {
-    console.log('🔍 UserRepository.findById called with:', { id });
+    logger.info('🔍 UserRepository.findById called with:', { id });
     const result = await db.findUserById(id);
-    console.log('🔍 UserRepository.findById result:', { found: !!result, id: result?.id });
+    logger.info('🔍 UserRepository.findById result:', { found: !!result, id: result?.id });
     if (!result) return null;
     
     return this.mapToAuthUserEntity(result);
@@ -35,8 +36,8 @@ export class UserRepository implements AuthRepository {
     });
     
     if (existingUser) {
-      console.log('✅ Updating existing user');
-      console.log('🔍 Existing user details:', { id: existingUser.id, email: existingUser.email });
+      logger.info('✅ Updating existing user');
+      logger.info('🔍 Existing user details:', { id: existingUser.id, email: existingUser.email });
       // Update existing user
       const userData: User = {
         id: user.id,
@@ -53,18 +54,18 @@ export class UserRepository implements AuthRepository {
         updated_at: new Date(),
       };
 
-      console.log('🔍 About to call db.updateUser');
+      logger.info('🔍 About to call db.updateUser');
       try {
         const result = await db.updateUser(userData);
-        console.log('✅ User updated via db.updateUser');
+        logger.info('✅ User updated via db.updateUser');
         return this.mapToAuthUserEntity(result);
       } catch (error) {
-        console.error('❌ Error updating user:', error);
+        logger.error('❌ Error updating user:', error);
         throw error;
       }
     } else {
-      console.log('❌ Creating new user (should not happen during login)');
-      console.log('🔍 User details for creation:', { id: user.id, email: user.email });
+      logger.info('❌ Creating new user (should not happen during login)');
+      logger.info('🔍 User details for creation:', { id: user.id, email: user.email });
       // Create new user
       const newUser: NewUser = {
         id: user.id,
@@ -81,13 +82,13 @@ export class UserRepository implements AuthRepository {
         updated_at: new Date(),
       };
 
-      console.log('🔍 About to call db.createUser');
+      logger.info('🔍 About to call db.createUser');
       try {
         const result = await db.createUser(newUser);
-        console.log('✅ User created via db.createUser');
+        logger.info('✅ User created via db.createUser');
         return this.mapToAuthUserEntity(result);
       } catch (error) {
-        console.error('❌ Error creating user:', error);
+        logger.error('❌ Error creating user:', error);
         throw error;
       }
     }

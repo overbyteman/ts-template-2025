@@ -3,6 +3,7 @@ import * as forge from 'node-forge';
 import { PQCConfigManager } from './pqc.config';
 import { ml_dsa65, ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import { slh_dsa_sha2_192f } from '@noble/post-quantum/slh-dsa.js';
+import { logger } from '../logging/enhanced-logger';
 
 export interface PQCJWTConfig {
   algorithm: 'ML-DSA-65' | 'ML-DSA-87' | 'SLH-DSA-sha2-192f' | 'SLH-DSA-sha2-256f' | 'hybrid' | 'rsa-pqc';
@@ -46,12 +47,12 @@ export class PQCJWTService {
   private publicKey: string;
 
   private constructor() {
-    console.log('🔐 PQCJWTService constructor called');
+    logger.info('🔐 PQCJWTService constructor called');
     this.config = this.loadConfig();
-    console.log('🔐 PQCJWTService config loaded:', this.config.algorithm);
+    logger.info('🔐 PQCJWTService config loaded:', this.config.algorithm);
     this.pqcConfig = PQCConfigManager.getInstance();
     this.generateKeys();
-    console.log('🔐 PQCJWTService keys generated successfully');
+    logger.info('🔐 PQCJWTService keys generated successfully');
   }
 
   public static getInstance(): PQCJWTService {
@@ -78,7 +79,7 @@ export class PQCJWTService {
    */
   private generateKeys(): void {
     try {
-      console.log('🔐 Generating PQC JWT keys with algorithm:', this.config.algorithm);
+      logger.info('🔐 Generating PQC JWT keys with algorithm:', this.config.algorithm);
       let keyPair: { publicKey: Uint8Array; secretKey: Uint8Array };
       
       switch (this.config.algorithm) {
@@ -106,15 +107,15 @@ export class PQCJWTService {
           throw new Error(`Unsupported PQC algorithm: ${this.config.algorithm}`);
       }
       
-      console.log('🔐 Generated key pair - Public:', keyPair.publicKey.length, 'bytes, Secret:', keyPair.secretKey.length, 'bytes');
+      logger.info('🔐 Generated key pair - Public:', keyPair.publicKey.length, 'bytes, Secret:', keyPair.secretKey.length, 'bytes');
       
       // Convert Uint8Array to base64 strings for storage
       this.privateKey = Buffer.from(keyPair.secretKey).toString('base64');
       this.publicKey = Buffer.from(keyPair.publicKey).toString('base64');
       
-      console.log('🔐 Converted to base64 - Private key length:', this.privateKey.length, 'Public key length:', this.publicKey.length);
+      logger.info('🔐 Converted to base64 - Private key length:', this.privateKey.length, 'Public key length:', this.publicKey.length);
     } catch (error) {
-      console.error('❌ Failed to generate PQC keys:', error);
+      logger.error('❌ Failed to generate PQC keys:', error);
       throw new Error(`Failed to generate PQC keys: ${error}`);
     }
   }
@@ -273,15 +274,15 @@ export class PQCJWTService {
    */
   private async signWithMLDSA65(message: string): Promise<string> {
     try {
-      console.log('🔐 Signing with ML-DSA-65 - Private key base64 length:', this.privateKey.length);
+      logger.info('🔐 Signing with ML-DSA-65 - Private key base64 length:', this.privateKey.length);
       const messageBytes = new TextEncoder().encode(message);
       const secretKeyBytes = Buffer.from(this.privateKey, 'base64');
-      console.log('🔐 Converted secret key bytes length:', secretKeyBytes.length);
+      logger.info('🔐 Converted secret key bytes length:', secretKeyBytes.length);
       const signature = ml_dsa65.sign(messageBytes, secretKeyBytes);
-      console.log('🔐 Generated signature length:', signature.length);
+      logger.info('🔐 Generated signature length:', signature.length);
       return this.base64UrlEncode(Buffer.from(signature).toString('base64'));
     } catch (error) {
-      console.error('❌ ML-DSA-65 signing error:', error);
+      logger.error('❌ ML-DSA-65 signing error:', error);
       throw new Error(`Failed to sign with ML-DSA-65: ${error}`);
     }
   }

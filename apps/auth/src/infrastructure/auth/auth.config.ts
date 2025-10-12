@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { db } from "../database/connection";
 import { authConfig } from "../config/auth.config";
+import { logger } from './logging/enhanced-logger';
 
 // Configuração do better-auth
 export const auth = betterAuth({
@@ -33,11 +34,11 @@ export const auth = betterAuth({
     requireEmailVerification: false, // Para desenvolvimento
     sendResetPassword: async ({ user, url }) => {
       // Implementar envio de email de reset
-      console.log(`📧 Password reset email for ${user.email}: ${url}`);
+      logger.info(`📧 Password reset email for ${user.email}: ${url}`);
     },
     sendVerificationEmail: async ({ user, url }) => {
       // Implementar envio de email de verificação
-      console.log(`📧 Verification email for ${user.email}: ${url}`);
+      logger.info(`📧 Verification email for ${user.email}: ${url}`);
     },
   },
   

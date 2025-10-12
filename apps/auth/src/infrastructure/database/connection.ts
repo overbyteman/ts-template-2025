@@ -1,5 +1,6 @@
 import { Pool, PoolClient } from 'pg';
 import { envConfig } from '../config/env.config';
+import { logger } from '../logging/enhanced-logger';
 
 // Database interface for type safety
 export interface Database {
@@ -102,9 +103,9 @@ export class DatabaseClient {
       const client = await this.pool.connect();
       await client.query('SELECT 1');
       client.release();
-      console.log('✅ Database connected successfully');
+      logger.info('✅ Database connected successfully');
     } catch (error) {
-      console.error('❌ Database connection failed:', error);
+      logger.error('❌ Database connection failed:', error);
       throw error;
     }
   }
@@ -112,9 +113,9 @@ export class DatabaseClient {
   async disconnect(): Promise<void> {
     try {
       await this.pool.end();
-      console.log('✅ Database disconnected successfully');
+      logger.info('✅ Database disconnected successfully');
     } catch (error) {
-      console.error('❌ Database disconnection failed:', error);
+      logger.error('❌ Database disconnection failed:', error);
       throw error;
     }
   }
@@ -123,12 +124,12 @@ export class DatabaseClient {
   async findUserByEmail(email: string): Promise<User | null> {
     const client = await this.pool.connect();
     try {
-      console.log('🔍 Finding user by email:', { email });
+      logger.info('🔍 Finding user by email:', { email });
       const result = await client.query(
         'SELECT * FROM users WHERE email = $1 LIMIT 1',
         [email]
       );
-      console.log('🔍 Found user by email:', { found: !!result.rows[0], id: result.rows[0]?.id, email: result.rows[0]?.email });
+      logger.info('🔍 Found user by email:', { found: !!result.rows[0], id: result.rows[0]?.id, email: result.rows[0]?.email });
       return result.rows[0] || null;
     } finally {
       client.release();
@@ -138,12 +139,12 @@ export class DatabaseClient {
   async findUserById(id: string): Promise<User | null> {
     const client = await this.pool.connect();
     try {
-      console.log('🔍 Finding user by ID:', { id });
+      logger.info('🔍 Finding user by ID:', { id });
       const result = await client.query(
         'SELECT * FROM users WHERE id = $1 LIMIT 1',
         [id]
       );
-      console.log('🔍 Found user:', { found: !!result.rows[0], id: result.rows[0]?.id });
+      logger.info('🔍 Found user:', { found: !!result.rows[0], id: result.rows[0]?.id });
       return result.rows[0] || null;
     } finally {
       client.release();
@@ -153,10 +154,10 @@ export class DatabaseClient {
   async createUser(user: NewUser): Promise<User> {
     const client = await this.pool.connect();
     try {
-      console.log('🔍 Creating user:', { id: user.id, email: user.email });
-      console.log('🔍 Create SQL:', `INSERT INTO users (id, email, name, role, password_hash, password_salt, password_algorithm, password_parameters, is_email_verified, last_login_at, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`);
-      console.log('🔍 Create params:', [user.id, user.email, user.name, user.role, user.password_hash, user.password_salt, user.password_algorithm, user.password_parameters, user.is_email_verified, user.last_login_at, user.created_at, user.updated_at]);
-      console.log('🔍 About to execute INSERT query');
+      logger.info('🔍 Creating user:', { id: user.id, email: user.email });
+      logger.info('🔍 Create SQL:', `INSERT INTO users (id, email, name, role, password_hash, password_salt, password_algorithm, password_parameters, is_email_verified, last_login_at, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`);
+      logger.info('🔍 Create params:', [user.id, user.email, user.name, user.role, user.password_hash, user.password_salt, user.password_algorithm, user.password_parameters, user.is_email_verified, user.last_login_at, user.created_at, user.updated_at]);
+      logger.info('🔍 About to execute INSERT query');
       try {
         const result = await client.query(
           `INSERT INTO users (id, email, name, role, password_hash, password_salt, password_algorithm, password_parameters, is_email_verified, last_login_at, created_at, updated_at) 
@@ -177,10 +178,10 @@ export class DatabaseClient {
           user.updated_at || new Date()
         ]
       );
-      console.log('✅ User created successfully:', { id: result.rows[0].id, email: result.rows[0].email });
+      logger.info('✅ User created successfully:', { id: result.rows[0].id, email: result.rows[0].email });
       return result.rows[0];
       } catch (error) {
-        console.error('❌ Error creating user:', error);
+        logger.error('❌ Error creating user:', error);
         throw error;
       }
     } finally {
@@ -191,9 +192,9 @@ export class DatabaseClient {
   async updateUser(user: User): Promise<User> {
     const client = await this.pool.connect();
     try {
-      console.log('🔍 Updating user:', { id: user.id, email: user.email });
-      console.log('🔍 Update SQL:', `UPDATE users SET email = $2, name = $3, role = $4, password_hash = $5, password_salt = $6, password_algorithm = $7, password_parameters = $8, is_email_verified = $9, last_login_at = $10, updated_at = $11 WHERE id = $1`);
-      console.log('🔍 Update params:', [user.id, user.email, user.name, user.role, user.password_hash, user.password_salt, user.password_algorithm, user.password_parameters, user.is_email_verified, user.last_login_at, new Date()]);
+      logger.info('🔍 Updating user:', { id: user.id, email: user.email });
+      logger.info('🔍 Update SQL:', `UPDATE users SET email = $2, name = $3, role = $4, password_hash = $5, password_salt = $6, password_algorithm = $7, password_parameters = $8, is_email_verified = $9, last_login_at = $10, updated_at = $11 WHERE id = $1`);
+      logger.info('🔍 Update params:', [user.id, user.email, user.name, user.role, user.password_hash, user.password_salt, user.password_algorithm, user.password_parameters, user.is_email_verified, user.last_login_at, new Date()]);
       const result = await client.query(
         `UPDATE users SET 
          email = $2, name = $3, role = $4, password_hash = $5, password_salt = $6, 
@@ -248,7 +249,7 @@ export class DatabaseClient {
       client.release();
       return true;
     } catch (error) {
-      console.error('❌ Database health check failed:', error);
+      logger.error('❌ Database health check failed:', error);
       return false;
     }
   }

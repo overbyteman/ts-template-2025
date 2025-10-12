@@ -1,13 +1,14 @@
 import { TokenGenerator, PQCJWTPayload, PQCJWTResult } from '../../../libs/domain/src/interfaces/token-generator.interface';
 import { PQCJWTService } from './pqc-jwt.service';
+import { logger } from '../logging/enhanced-logger';
 
 export class PQCTokenGenerator implements TokenGenerator {
   private pqcJWTService: PQCJWTService;
 
   constructor() {
-    console.log('🔐 PQCTokenGenerator constructor called');
+    logger.info('🔐 PQCTokenGenerator constructor called');
     this.pqcJWTService = PQCJWTService.getInstance();
-    console.log('🔐 PQCTokenGenerator initialized with PQCJWTService');
+    logger.info('🔐 PQCTokenGenerator initialized with PQCJWTService');
   }
 
   async generateAccessToken(

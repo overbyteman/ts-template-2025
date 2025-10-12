@@ -2,17 +2,18 @@ import { NotificationService } from '@domain/interfaces/notification.interface';
 import { emailConfig } from '../config/email.config';
 import { EmailTemplates } from './email-templates';
 import nodemailer from 'nodemailer';
+import { logger } from '../logging/enhanced-logger';
 
 export class ConsoleNotificationService implements NotificationService {
   async sendEmail(to: string, subject: string, body: string): Promise<void> {
-    console.log(`📧 Email sent to ${to}`);
-    console.log(`Subject: ${subject}`);
-    console.log(`Body: ${body}`);
+    logger.info(`📧 Email sent to ${to}`);
+    logger.info(`Subject: ${subject}`);
+    logger.info(`Body: ${body}`);
   }
 
   async sendSMS(to: string, message: string): Promise<void> {
-    console.log(`📱 SMS sent to ${to}`);
-    console.log(`Message: ${message}`);
+    logger.info(`📱 SMS sent to ${to}`);
+    logger.info(`Message: ${message}`);
   }
 
   async healthCheck(): Promise<{ status: string; provider: string; details?: any }> {
@@ -35,12 +36,12 @@ export class EmailNotificationService implements NotificationService {
           break;
         case 'console':
         default:
-          console.log('📧 Email provider: Console (development mode)');
+          logger.info('📧 Email provider: Console (development mode)');
           break;
       }
     } catch (error) {
-      console.error('❌ Failed to initialize email provider:', error);
-      console.log('📧 Falling back to console mode');
+      logger.error('❌ Failed to initialize email provider:', error);
+      logger.info('📧 Falling back to console mode');
     }
   }
 
@@ -61,7 +62,7 @@ export class EmailNotificationService implements NotificationService {
 
     // Verify connection
     await this.transporter.verify();
-    console.log('✅ SMTP connection established');
+    logger.info('✅ SMTP connection established');
   }
 
 
@@ -77,7 +78,7 @@ export class EmailNotificationService implements NotificationService {
           break;
       }
     } catch (error) {
-      console.error('❌ Failed to send email:', error);
+      logger.error('❌ Failed to send email:', error);
       // Fallback to console in case of error
       await this.sendViaConsole(to, subject, body);
     }
@@ -96,14 +97,14 @@ export class EmailNotificationService implements NotificationService {
     };
 
     await this.transporter.sendMail(mailOptions);
-    console.log(`📧 Email sent via SMTP to ${to}: ${subject}`);
+    logger.info(`📧 Email sent via SMTP to ${to}: ${subject}`);
   }
 
 
   private async sendViaConsole(to: string, subject: string, body: string): Promise<void> {
-    console.log(`📧 Email sent to ${to}`);
-    console.log(`Subject: ${subject}`);
-    console.log(`Body: ${body.substring(0, 200)}${body.length > 200 ? '...' : ''}`);
+    logger.info(`📧 Email sent to ${to}`);
+    logger.info(`Subject: ${subject}`);
+    logger.info(`Body: ${body.substring(0, 200)}${body.length > 200 ? '...' : ''}`);
   }
 
   // Template-based email methods
@@ -153,6 +154,6 @@ export class EmailNotificationService implements NotificationService {
 
   async sendSMS(to: string, message: string): Promise<void> {
     // TODO: Implementar integração com provedor de SMS (Twilio, AWS SNS, etc.)
-    console.log(`📱 SMS sent to ${to}: ${message}`);
+    logger.info(`📱 SMS sent to ${to}: ${message}`);
   }
 }

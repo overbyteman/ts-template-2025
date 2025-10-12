@@ -5,6 +5,7 @@ import { TokenGenerator } from '../../domain/interfaces/token-generator.interfac
 import { AuditLogger } from '../audit/audit-log';
 import { AuditLogAction } from '../database/schemas/audit-log.schema';
 import { AuthRepository, AuthUser } from '../repositories/auth-repository';
+import { logger } from './logging/enhanced-logger';
 
 export interface BetterAuthCredentials {
   email: string;
@@ -135,7 +136,7 @@ export class AuthService {
         details: { sessionToken },
       });
     } catch (error) {
-      console.error('Error signing out:', error);
+      logger.error('Error signing out:', error);
       throw error;
     }
   }
@@ -196,7 +197,7 @@ export class AuthService {
 
       return { user, session };
     } catch (error) {
-      console.error('Error getting session:', error);
+      logger.error('Error getting session:', error);
       return null;
     }
   }
@@ -223,6 +224,6 @@ export class AuthService {
 
   private async invalidateSession(token: string): Promise<void> {
     // Implementar invalidação de sessão no banco de dados
-    console.log(`Invalidating session: ${token}`);
+    logger.info(`Invalidating session: ${token}`);
   }
 }

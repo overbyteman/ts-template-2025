@@ -1,5 +1,6 @@
 import { Database, AuditLog, NewAuditLog } from '../database/schema';
 import { AuditLogRepository } from '../repositories/audit-log.repository';
+import { logger } from '../logging/enhanced-logger';
 
 export interface AuditLogger {
   log(auditLog: Omit<NewAuditLog, 'id' | 'timestamp' | 'created_at' | 'updated_at'>): Promise<void>;
@@ -41,32 +42,32 @@ export class ConsoleAuditLogger implements AuditLogger {
   }
 
   async findByUserId(userId: string, limit: number = 100, offset: number = 0): Promise<AuditLog[]> {
-    console.log(`🔍 Finding audit logs for user: ${userId} (limit: ${limit}, offset: ${offset})`);
+    logger.info(`🔍 Finding audit logs for user: ${userId} (limit: ${limit}, offset: ${offset})`);
     return [];
   }
 
   async findByAction(action: string, limit: number = 100, offset: number = 0): Promise<AuditLog[]> {
-    console.log(`🔍 Finding audit logs for action: ${action} (limit: ${limit}, offset: ${offset})`);
+    logger.info(`🔍 Finding audit logs for action: ${action} (limit: ${limit}, offset: ${offset})`);
     return [];
   }
 
   async findByResource(resource: string, limit: number = 100, offset: number = 0): Promise<AuditLog[]> {
-    console.log(`🔍 Finding audit logs for resource: ${resource} (limit: ${limit}, offset: ${offset})`);
+    logger.info(`🔍 Finding audit logs for resource: ${resource} (limit: ${limit}, offset: ${offset})`);
     return [];
   }
 
   async findByDateRange(startDate: Date, endDate: Date, limit: number = 100, offset: number = 0): Promise<AuditLog[]> {
-    console.log(`🔍 Finding audit logs from ${startDate.toISOString()} to ${endDate.toISOString()} (limit: ${limit}, offset: ${offset})`);
+    logger.info(`🔍 Finding audit logs from ${startDate.toISOString()} to ${endDate.toISOString()} (limit: ${limit}, offset: ${offset})`);
     return [];
   }
 
   async query(query: any): Promise<{ logs: AuditLog[]; total: number }> {
-    console.log(`🔍 Querying audit logs with filters:`, query);
+    logger.info(`🔍 Querying audit logs with filters:`, { data: query });
     return { logs: [], total: 0 };
   }
 
   async deleteOldLogs(olderThan: Date): Promise<number> {
-    console.log(`🔍 Deleting audit logs older than: ${olderThan.toISOString()}`);
+    logger.info(`🔍 Deleting audit logs older than: ${olderThan.toISOString()}`);
     return 0;
   }
 
@@ -76,7 +77,7 @@ export class ConsoleAuditLogger implements AuditLogger {
     logsByResource: Record<string, number>;
     logsByDay: Array<{ date: string; count: number }>;
   }> {
-    console.log(`🔍 Getting audit log statistics`);
+    logger.info(`🔍 Getting audit log statistics`);
     return {
       totalLogs: 0,
       logsByAction: {},
@@ -95,7 +96,7 @@ export class DatabaseAuditLogger implements AuditLogger {
 
   async log(auditLog: Omit<NewAuditLog, 'id' | 'timestamp' | 'created_at' | 'updated_at'>): Promise<void> {
     try {
-      console.log(`🔍 DatabaseAuditLogger.log called with:`, auditLog);
+      logger.info(`🔍 DatabaseAuditLogger.log called with:`, { data: auditLog });
       const savedLog = await this.repository.create(auditLog);
       console.log(`🔍 Audit Log saved:`, {
         id: savedLog.id,
@@ -108,7 +109,7 @@ export class DatabaseAuditLogger implements AuditLogger {
         user_agent: savedLog.user_agent
       });
     } catch (error) {
-      console.error('❌ Failed to save audit log:', error);
+      logger.error('❌ Failed to save audit log:', error);
       // Fallback to console logging
       const consoleLogger = new ConsoleAuditLogger();
       await consoleLogger.log(auditLog);
@@ -117,60 +118,60 @@ export class DatabaseAuditLogger implements AuditLogger {
 
   async findByUserId(userId: string, limit: number = 100, offset: number = 0): Promise<AuditLog[]> {
     try {
-      console.log(`🔍 Finding audit logs for user: ${userId}`);
+      logger.info(`🔍 Finding audit logs for user: ${userId}`);
       return await this.repository.findByUserId(userId, limit, offset);
     } catch (error) {
-      console.error('❌ Failed to find audit logs by user ID:', error);
+      logger.error('❌ Failed to find audit logs by user ID:', error);
       return [];
     }
   }
 
   async findByAction(action: string, limit: number = 100, offset: number = 0): Promise<AuditLog[]> {
     try {
-      console.log(`🔍 Finding audit logs for action: ${action}`);
+      logger.info(`🔍 Finding audit logs for action: ${action}`);
       return await this.repository.findByAction(action, limit, offset);
     } catch (error) {
-      console.error('❌ Failed to find audit logs by action:', error);
+      logger.error('❌ Failed to find audit logs by action:', error);
       return [];
     }
   }
 
   async findByResource(resource: string, limit: number = 100, offset: number = 0): Promise<AuditLog[]> {
     try {
-      console.log(`🔍 Finding audit logs for resource: ${resource}`);
+      logger.info(`🔍 Finding audit logs for resource: ${resource}`);
       return await this.repository.findByResource(resource, limit, offset);
     } catch (error) {
-      console.error('❌ Failed to find audit logs by resource:', error);
+      logger.error('❌ Failed to find audit logs by resource:', error);
       return [];
     }
   }
 
   async findByDateRange(startDate: Date, endDate: Date, limit: number = 100, offset: number = 0): Promise<AuditLog[]> {
     try {
-      console.log(`🔍 Finding audit logs from ${startDate.toISOString()} to ${endDate.toISOString()}`);
+      logger.info(`🔍 Finding audit logs from ${startDate.toISOString()} to ${endDate.toISOString()}`);
       return await this.repository.findByDateRange(startDate, endDate, limit, offset);
     } catch (error) {
-      console.error('❌ Failed to find audit logs by date range:', error);
+      logger.error('❌ Failed to find audit logs by date range:', error);
       return [];
     }
   }
 
   async query(query: any): Promise<{ logs: AuditLog[]; total: number }> {
     try {
-      console.log(`🔍 Querying audit logs with filters:`, query);
+      logger.info(`🔍 Querying audit logs with filters:`, { data: query });
       return await this.repository.query(query);
     } catch (error) {
-      console.error('❌ Failed to query audit logs:', error);
+      logger.error('❌ Failed to query audit logs:', error);
       return { logs: [], total: 0 };
     }
   }
 
   async deleteOldLogs(olderThan: Date): Promise<number> {
     try {
-      console.log(`🔍 Deleting audit logs older than: ${olderThan.toISOString()}`);
+      logger.info(`🔍 Deleting audit logs older than: ${olderThan.toISOString()}`);
       return await this.repository.deleteOldLogs(olderThan);
     } catch (error) {
-      console.error('❌ Failed to delete old audit logs:', error);
+      logger.error('❌ Failed to delete old audit logs:', error);
       return 0;
     }
   }
@@ -182,10 +183,10 @@ export class DatabaseAuditLogger implements AuditLogger {
     logsByDay: Array<{ date: string; count: number }>;
   }> {
     try {
-      console.log(`🔍 Getting audit log statistics`);
+      logger.info(`🔍 Getting audit log statistics`);
       return await this.repository.getStats();
     } catch (error) {
-      console.error('❌ Failed to get audit log stats:', error);
+      logger.error('❌ Failed to get audit log stats:', error);
       return {
         totalLogs: 0,
         logsByAction: {},

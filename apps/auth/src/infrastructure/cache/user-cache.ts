@@ -1,5 +1,6 @@
 import { CacheService } from './memory-cache';
 import { AuthUserEntity } from '../../domain/entities/auth-user.entity';
+import { logger } from '../logging/enhanced-logger';
 
 export interface UserCacheService {
   getUser(userId: string): Promise<AuthUserEntity | null>;
@@ -28,7 +29,7 @@ export class MemoryUserCacheService implements UserCacheService {
       const cached = await this.cache.get<AuthUserEntity>(`user:${userId}`);
       return cached || null;
     } catch (error) {
-      console.error('Error getting user from cache:', error);
+      logger.error('Error getting user from cache:', error);
       return null;
     }
   }
@@ -38,7 +39,7 @@ export class MemoryUserCacheService implements UserCacheService {
       await this.cache.set(`user:${user.id}`, user, ttlSeconds);
       await this.cache.set(`user:email:${user.email}`, user.id, ttlSeconds);
     } catch (error) {
-      console.error('Error setting user in cache:', error);
+      logger.error('Error setting user in cache:', error);
     }
   }
 
@@ -50,7 +51,7 @@ export class MemoryUserCacheService implements UserCacheService {
         await this.cache.delete(`user:email:${user.email}`);
       }
     } catch (error) {
-      console.error('Error invalidating user from cache:', error);
+      logger.error('Error invalidating user from cache:', error);
     }
   }
 
@@ -61,7 +62,7 @@ export class MemoryUserCacheService implements UserCacheService {
         await this.invalidateUser(userId);
       }
     } catch (error) {
-      console.error('Error invalidating user by email from cache:', error);
+      logger.error('Error invalidating user by email from cache:', error);
     }
   }
 
@@ -70,7 +71,7 @@ export class MemoryUserCacheService implements UserCacheService {
       const cached = await this.cache.get<any>(`token:${token}`);
       return cached || null;
     } catch (error) {
-      console.error('Error getting token data from cache:', error);
+      logger.error('Error getting token data from cache:', error);
       return null;
     }
   }
@@ -79,7 +80,7 @@ export class MemoryUserCacheService implements UserCacheService {
     try {
       await this.cache.set(`token:${token}`, data, ttlSeconds);
     } catch (error) {
-      console.error('Error setting token data in cache:', error);
+      logger.error('Error setting token data in cache:', error);
     }
   }
 
@@ -87,7 +88,7 @@ export class MemoryUserCacheService implements UserCacheService {
     try {
       await this.cache.delete(`token:${token}`);
     } catch (error) {
-      console.error('Error invalidating token from cache:', error);
+      logger.error('Error invalidating token from cache:', error);
     }
   }
 
@@ -95,9 +96,9 @@ export class MemoryUserCacheService implements UserCacheService {
     try {
       // Note: This is a simplified implementation
       // In a real scenario, you'd want to clear only user/token related keys
-      console.log('Clearing user cache...');
+      logger.info('Clearing user cache...');
     } catch (error) {
-      console.error('Error clearing user cache:', error);
+      logger.error('Error clearing user cache:', error);
     }
   }
 }

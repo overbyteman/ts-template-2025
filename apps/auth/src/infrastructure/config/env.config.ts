@@ -1,5 +1,6 @@
 import { config } from 'dotenv';
 import { join } from 'path';
+import { logger } from '../logging/enhanced-logger';
 
 // Load environment variables from .env file
 config({ path: join(process.cwd(), '.env') });
@@ -250,10 +251,10 @@ export function validateEnvConfig(): void {
   
   // Validate bcrypt rounds
   if (envConfig.auth.bcryptRounds < 10 || envConfig.auth.bcryptRounds > 15) {
-    console.warn('BCRYPT_ROUNDS should be between 10 and 15 for optimal security/performance balance');
+    logger.warn('BCRYPT_ROUNDS should be between 10 and 15 for optimal security/performance balance');
   }
   
-  console.log('✅ Environment configuration validated successfully');
+  logger.info('✅ Environment configuration validated successfully');
 }
 
 // Export individual configs for convenience

@@ -1,5 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { logger } from '../logging/enhanced-logger';
 
 export interface MTLSConfig {
   enabled: boolean;
@@ -81,7 +82,7 @@ export class MTLSConfigManager {
         },
       };
     } catch (error) {
-      console.warn('⚠️  mTLS certificates not found, mTLS will be disabled');
+      logger.warn('⚠️  mTLS certificates not found, mTLS will be disabled');
       return {
         enabled: false,
         server: { key: '', cert: '', bundle: '' },

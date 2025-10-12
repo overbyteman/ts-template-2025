@@ -1,4 +1,5 @@
 import { trace, metrics, context, SpanKind, SpanStatusCode } from '@opentelemetry/api';
+import { logger } from '../logging/enhanced-logger';
 
 export class EnhancedOpenTelemetryService {
   private isInitialized = false;
@@ -25,9 +26,9 @@ export class EnhancedOpenTelemetryService {
       this.initializeCommonMetrics();
       
       this.isInitialized = true;
-      console.log('✅ Enhanced OpenTelemetry initialized successfully');
+      logger.info('✅ Enhanced OpenTelemetry initialized successfully');
     } catch (error) {
-      console.error('❌ Failed to initialize Enhanced OpenTelemetry:', error);
+      logger.error('❌ Failed to initialize Enhanced OpenTelemetry:', error);
       // Fallback to basic initialization
       this.initializeFallback();
     }
@@ -39,9 +40,9 @@ export class EnhancedOpenTelemetryService {
       this.meter = metrics.getMeter('auth-service', '1.0.0');
       
       this.isInitialized = true;
-      console.log('✅ OpenTelemetry initialized successfully (fallback mode)');
+      logger.info('✅ OpenTelemetry initialized successfully (fallback mode)');
     } catch (error) {
-      console.error('❌ Failed to initialize OpenTelemetry fallback:', error);
+      logger.error('❌ Failed to initialize OpenTelemetry fallback:', error);
     }
   }
 
@@ -243,7 +244,7 @@ export class EnhancedOpenTelemetryService {
   // Shutdown OpenTelemetry
   async shutdown(): Promise<void> {
     this.isInitialized = false;
-    console.log('✅ Enhanced OpenTelemetry shutdown completed');
+    logger.info('✅ Enhanced OpenTelemetry shutdown completed');
   }
 
   // Get current trace ID

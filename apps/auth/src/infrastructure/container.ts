@@ -6,8 +6,8 @@ import { TokenGenerator } from '../../../libs/domain/src/interfaces/token-genera
 import { AuthRepository } from '../../domain/interfaces/auth-repository.interface';
 import { MemoryCacheService, CacheService } from './cache/memory-cache';
 import { UserCacheService, MemoryUserCacheService } from './cache/user-cache';
-import { ConsoleLogger, Logger } from './logging/logger';
-import { PinoLogger } from './logging/pino-logger';
+import { EnhancedLogger } from './logging/enhanced-logger';
+import { loggerFactory } from './logging/logger-factory';
 import { EmailValidatorImpl, EmailValidator } from './validation/email-validator';
 import { InMemoryEventBus, EventBus } from './events/event-bus';
 import { ConsoleNotificationService, EmailNotificationService, NotificationService } from './notifications/notification-service';
@@ -20,7 +20,7 @@ export class Container {
   private _authRepository: AuthRepository | null = null;
   private _cacheService: CacheService | null = null;
   private _userCacheService: UserCacheService | null = null;
-  private _logger: Logger | null = null;
+  private _logger: EnhancedLogger | null = null;
   private _emailValidator: EmailValidator | null = null;
   private _eventBus: EventBus | null = null;
   private _notificationService: NotificationService | null = null;
@@ -70,13 +70,9 @@ export class Container {
     return this._userCacheService;
   }
 
-  get logger(): Logger {
+  get logger(): EnhancedLogger {
     if (!this._logger) {
-      // Use PinoLogger for production, ConsoleLogger for development
-      const isDevelopment = process.env.NODE_ENV === 'development';
-      this._logger = isDevelopment 
-        ? new ConsoleLogger() 
-        : new PinoLogger();
+      this._logger = loggerFactory.createLogger();
     }
     return this._logger;
   }
