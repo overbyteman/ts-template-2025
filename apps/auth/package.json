@@ -25,7 +25,10 @@
     "test:enhanced-observability": "bun run scripts/test-enhanced-observability.ts",
     "migrate:audit": "bun run scripts/create-audit-table.ts",
     "migrate:auth": "bun run scripts/create-auth-tables.ts",
-    "test:auth": "bun run scripts/test-auth.ts"
+    "test:auth": "bun run scripts/test-auth.ts",
+    "generate:openapi": "bun run scripts/generate-openapi.ts",
+    "build:redoc": "bun run scripts/build-redoc.ts",
+    "serve:docs": "bun run scripts/serve-docs.ts"
   },
   "dependencies": {
     "@casl/ability": "^6.7.3",
@@ -57,6 +60,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/nodemailer": "^7.0.2",
     "drizzle-kit": "^0.31.5",
+    "redoc-cli": "^0.13.21",
     "typescript": "^5"
   }
 }

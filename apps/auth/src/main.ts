@@ -1,6 +1,7 @@
 import { Elysia } from 'elysia';
 import { cors } from '@elysiajs/cors';
 import { swagger } from '@elysiajs/swagger';
+import { openapi } from '@elysiajs/openapi';
 import { authRoutes } from './presentation/routes/auth.routes';
 import { auditRoutes } from './presentation/routes/audit.routes';
 import { observability } from './presentation/middlewares/observability.middleware';
@@ -22,6 +23,18 @@ const app = new Elysia()
   .use(cors())
   .use(enhancedObservability)
   .use(performance)
+  .use(openapi({
+    info: {
+      title: 'Auth Service API',
+      version: '1.0.0',
+      description: 'Authentication and authorization service with audit logging'
+    },
+    tags: [
+      { name: 'Auth', description: 'Authentication endpoints' },
+      { name: 'Audit', description: 'Audit log endpoints' },
+      { name: 'Health', description: 'Health check endpoints' }
+    ]
+  }))
   .use(swagger({
     path: '/docs',
     info: {
