@@ -1,0 +1,37 @@
+{
+  "compilerOptions": {
+    "paths": {
+      "@domain/*": [
+        "libs/domain/src/*"
+      ],
+      "@application/*": [
+        "libs/application/src/*"
+      ],
+      "@shared/*": [
+        "libs/shared/src/*"
+      ],
+      "@abac/*": [
+        "libs/abac/src/*"
+      ],
+      "@observability/*": [
+        "libs/observability/src/*"
+      ],
+      "@domain": [
+        "libs/domain/src/index.ts"
+      ],
+      "@application": [
+        "libs/application/src/index.ts"
+      ],
+      "@shared": [
+        "libs/shared/src/index.ts"
+      ],
+      "@abac": [
+        "libs/abac/src/index.ts"
+      ],
+      "@observability": [
+        "libs/observability/src/index.ts"
+      ]
+    }
+  },
+  "extends": "../../../../apps/docs/tsconfig.app.json"
+}

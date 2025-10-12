@@ -5,6 +5,7 @@ import { Elysia } from 'elysia';
 import { cors } from '@elysiajs/cors';
 import { loggerFactory } from '../../../libs/observability/src/logging/logger-factory';
 import { authRoutes } from './routes/auth.routes';
+import { healthRoutes } from './routes/health.routes';
 import { enhancedObservability } from './middleware/enhanced-observability.middleware';
 import { performance } from './middleware/performance.middleware';
 import { mtlsMiddleware, mtlsLoggingMiddleware } from './middleware/mtls.middleware';
@@ -42,123 +43,17 @@ const app = new Elysia()
   .use(mtlsMiddleware)
   .use(mtlsLoggingMiddleware)
   .use(authRoutes)
+  .use(healthRoutes)
   .get('/', () => ({
     message: 'Auth Service is running!',
     version: '1.0.0',
-    timestamp: new Date().toISOString()
-  }))
-  .get('/health', () => ({
-    status: 'healthy',
     timestamp: new Date().toISOString(),
-    service: 'auth'
+    endpoints: {
+      health: '/health',
+      auth: '/auth',
+      docs: '/docs'
+    }
   }))
-  // Email health check removed - not needed for auth-only service
-  .get('/health/observability', async () => {
-    try {
-      // Simplified observability health check
-      const isReady = true; // Assume ready for now
-      const traceId = 'mock-trace-id';
-      const spanId = 'mock-span-id';
-      
-      return {
-        status: isReady ? 'healthy' : 'unhealthy',
-        provider: 'opentelemetry',
-        traceId,
-        spanId,
-        timestamp: new Date().toISOString()
-      };
-    } catch (error) {
-      return {
-        status: 'unhealthy',
-        provider: 'opentelemetry',
-        error: error instanceof Error ? error.message : 'Unknown error',
-        timestamp: new Date().toISOString()
-      };
-    }
-  })
-  .get('/health/performance', async () => {
-    try {
-      const memoryUsage = process.memoryUsage();
-      const uptime = process.uptime();
-      const cpuUsage = process.cpuUsage();
-      
-      return {
-        status: 'healthy',
-        provider: 'system',
-        memory: {
-          rss: Math.round(memoryUsage.rss / 1024 / 1024) + 'MB',
-          heapUsed: Math.round(memoryUsage.heapUsed / 1024 / 1024) + 'MB',
-          heapTotal: Math.round(memoryUsage.heapTotal / 1024 / 1024) + 'MB',
-          external: Math.round(memoryUsage.external / 1024 / 1024) + 'MB',
-        },
-        uptime: Math.round(uptime) + 's',
-        cpu: {
-          user: cpuUsage.user,
-          system: cpuUsage.system,
-        },
-        timestamp: new Date().toISOString()
-      };
-    } catch (error) {
-      return {
-        status: 'unhealthy',
-        provider: 'system',
-        error: error instanceof Error ? error.message : 'Unknown error',
-        timestamp: new Date().toISOString()
-      };
-    }
-  })
-  .get('/health/detailed', async () => {
-    try {
-      
-      // Check all services
-      const [observabilityHealth, performanceHealth, databaseHealth] = await Promise.allSettled([
-        Promise.resolve({
-          status: 'healthy',
-          provider: 'opentelemetry',
-          traceId: 'mock-trace-id',
-          spanId: 'mock-span-id'
-        }),
-        Promise.resolve({
-          status: 'healthy',
-          provider: 'system',
-          memory: (() => {
-            const memoryUsage = process.memoryUsage();
-            return {
-              rss: Math.round(memoryUsage.rss / 1024 / 1024) + 'MB',
-              heapUsed: Math.round(memoryUsage.heapUsed / 1024 / 1024) + 'MB',
-              heapTotal: Math.round(memoryUsage.heapTotal / 1024 / 1024) + 'MB',
-              external: Math.round(memoryUsage.external / 1024 / 1024) + 'MB'
-            };
-          })(),
-          uptime: Math.round(process.uptime()) + 's',
-          cpu: process.cpuUsage()
-        }),
-        checkDatabaseHealth()
-      ]);
-
-      const services = {
-        observability: observabilityHealth.status === 'fulfilled' ? observabilityHealth.value : { status: 'unhealthy', error: observabilityHealth.reason?.message },
-        performance: performanceHealth.status === 'fulfilled' ? performanceHealth.value : { status: 'unhealthy', error: performanceHealth.reason?.message },
-        database: databaseHealth.status === 'fulfilled' ? { status: databaseHealth.value ? 'healthy' : 'unhealthy', provider: 'postgresql' } : { status: 'unhealthy', error: databaseHealth.reason?.message }
-      };
-
-      const overallStatus = Object.values(services).every(service => service.status === 'healthy') ? 'healthy' : 'unhealthy';
-
-      return {
-        status: overallStatus,
-        service: 'auth',
-        timestamp: new Date().toISOString(),
-        services
-      };
-    } catch (error) {
-      return {
-        status: 'unhealthy',
-        service: 'auth',
-        error: error instanceof Error ? error.message : 'Unknown error',
-        timestamp: new Date().toISOString()
-      };
-    }
-  })
   .onError(({ error, set }) => {
     logger.error('Error:', error as Error);
     set.status = 500;
