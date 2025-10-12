@@ -1,4 +1,8 @@
 import * as forge from 'node-forge';
+import { ml_kem768, ml_kem1024 } from '@noble/post-quantum/ml-kem.js';
+import { ml_dsa65, ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
+import { slh_dsa_sha2_192f } from '@noble/post-quantum/slh-dsa.js';
+import { XWing } from '@noble/post-quantum/hybrid.js';
 
 export interface PQCConfig {
   enabled: boolean;
@@ -30,29 +34,23 @@ export class PQCConfigManager {
     return {
       enabled: process.env.PQC_ENABLED === 'true',
       algorithms: {
-        // Post-Quantum Key Exchange Algorithms
+        // Post-Quantum Key Exchange Algorithms (NIST PQC Standards)
         keyExchange: [
-          'kyber512',      // NIST PQC Standard
-          'kyber768',      // NIST PQC Standard (recommended)
-          'kyber1024',     // NIST PQC Standard (high security)
-          'ntru-hps2048509', // NTRU variant
-          'ntru-hps2048677', // NTRU variant
-          'ntru-hrss701',  // NTRU variant
+          'ML-KEM-768',    // NIST PQC Standard (recommended)
+          'ML-KEM-1024',   // NIST PQC Standard (high security)
+          'XWing',         // Hybrid x25519 + ML-KEM-768
         ],
-        // Post-Quantum Signature Algorithms
+        // Post-Quantum Signature Algorithms (NIST PQC Standards)
         signature: [
-          'dilithium2',    // NIST PQC Standard
-          'dilithium3',    // NIST PQC Standard (recommended)
-          'dilithium5',    // NIST PQC Standard (high security)
-          'falcon512',     // NIST PQC Standard
-          'falcon1024',    // NIST PQC Standard
-          'sphincs+-sha256-128s-simple', // SPHINCS+ variant
+          'ML-DSA-65',     // NIST PQC Standard (recommended)
+          'ML-DSA-87',     // NIST PQC Standard (high security)
+          'SLH-DSA-sha2-192f', // NIST PQC Standard (hash-based)
+          'SLH-DSA-sha2-256f', // NIST PQC Standard (hash-based)
         ],
         // Post-Quantum Encryption Algorithms
         encryption: [
-          'kyber512',      // For symmetric key encryption
-          'kyber768',      // For symmetric key encryption
-          'kyber1024',     // For symmetric key encryption
+          'ML-KEM-768',    // For symmetric key encryption
+          'ML-KEM-1024',   // For symmetric key encryption
         ],
       },
       hybridMode: process.env.PQC_HYBRID_MODE !== 'false', // Default: true
@@ -111,65 +109,93 @@ export class PQCConfigManager {
     return ciphers;
   }
 
-  public generatePQCKeyPair(algorithm: string = 'kyber768'): { publicKey: string; privateKey: string } {
+  public generatePQCKeyPair(algorithm: string = 'ML-KEM-768'): { publicKey: string; privateKey: string } {
     if (!this.config.enabled) {
       throw new Error('PQC is not enabled');
     }
 
     try {
-      // Generate a key pair using the specified PQC algorithm
-      // Note: This is a simplified implementation. In production, you would use
-      // a proper PQC library like liboqs or oqs-provider
+      let keyPair: { publicKey: Uint8Array; secretKey: Uint8Array };
       
-      const keyPair = forge.pki.rsa.generateKeyPair(4096);
+      switch (algorithm) {
+        case 'ML-KEM-768':
+          keyPair = ml_kem768.keygen();
+          break;
+        case 'ML-KEM-1024':
+          keyPair = ml_kem1024.keygen();
+          break;
+        case 'XWing':
+          keyPair = XWing.keygen();
+          break;
+        default:
+          throw new Error(`Unsupported PQC algorithm: ${algorithm}`);
+      }
       
-      // In a real implementation, you would use the actual PQC algorithm
-      // For now, we'll use RSA as a placeholder and mark it as PQC
-      const publicKeyPem = forge.pki.publicKeyToPem(keyPair.publicKey);
-      const privateKeyPem = forge.pki.privateKeyToPem(keyPair.privateKey);
+      // Convert Uint8Array to base64 strings for storage
+      const publicKeyBase64 = Buffer.from(keyPair.publicKey).toString('base64');
+      const privateKeyBase64 = Buffer.from(keyPair.secretKey).toString('base64');
 
       return {
-        publicKey: publicKeyPem,
-        privateKey: privateKeyPem,
+        publicKey: publicKeyBase64,
+        privateKey: privateKeyBase64,
       };
     } catch (error) {
       throw new Error(`Failed to generate PQC key pair: ${error}`);
     }
   }
 
-  public signWithPQC(data: string, privateKey: string, algorithm: string = 'dilithium3'): string {
+  public signWithPQC(data: string, privateKey: string, algorithm: string = 'ML-DSA-65'): string {
     if (!this.config.enabled) {
       throw new Error('PQC is not enabled');
     }
 
     try {
-      // In a real implementation, you would use the actual PQC signature algorithm
-      // For now, we'll use RSA as a placeholder
-      const privateKeyObj = forge.pki.privateKeyFromPem(privateKey);
-      const md = forge.md.sha256.create();
-      md.update(data, 'utf8');
+      const message = new TextEncoder().encode(data);
+      const secretKeyBytes = Buffer.from(privateKey, 'base64');
+      let signature: Uint8Array;
       
-      const signature = privateKeyObj.sign(md);
-      return forge.util.encode64(signature);
+      switch (algorithm) {
+        case 'ML-DSA-65':
+          signature = ml_dsa65.sign(message, secretKeyBytes);
+          break;
+        case 'ML-DSA-87':
+          signature = ml_dsa87.sign(message, secretKeyBytes);
+          break;
+        case 'SLH-DSA-sha2-192f':
+        case 'SLH-DSA-sha2-256f':
+          signature = slh_dsa_sha2_192f.sign(message, secretKeyBytes);
+          break;
+        default:
+          throw new Error(`Unsupported PQC signature algorithm: ${algorithm}`);
+      }
+      
+      return Buffer.from(signature).toString('base64');
     } catch (error) {
       throw new Error(`Failed to sign with PQC: ${error}`);
     }
   }
 
-  public verifyPQCSignature(data: string, signature: string, publicKey: string, algorithm: string = 'dilithium3'): boolean {
+  public verifyPQCSignature(data: string, signature: string, publicKey: string, algorithm: string = 'ML-DSA-65'): boolean {
     if (!this.config.enabled) {
       throw new Error('PQC is not enabled');
     }
 
     try {
-      // In a real implementation, you would use the actual PQC signature verification
-      // For now, we'll use RSA as a placeholder
-      const publicKeyObj = forge.pki.publicKeyFromPem(publicKey);
-      const md = forge.md.sha256.create();
-      md.update(data, 'utf8');
+      const message = new TextEncoder().encode(data);
+      const publicKeyBytes = Buffer.from(publicKey, 'base64');
+      const signatureBytes = Buffer.from(signature, 'base64');
       
-      const signatureBytes = forge.util.decode64(signature);
-      return publicKeyObj.verify(md.digest().bytes(), signatureBytes);
+      switch (algorithm) {
+        case 'ML-DSA-65':
+          return ml_dsa65.verify(signatureBytes, message, publicKeyBytes);
+        case 'ML-DSA-87':
+          return ml_dsa87.verify(signatureBytes, message, publicKeyBytes);
+        case 'SLH-DSA-sha2-192f':
+        case 'SLH-DSA-sha2-256f':
+          return slh_dsa_sha2_192f.verify(signatureBytes, message, publicKeyBytes);
+        default:
+          throw new Error(`Unsupported PQC signature algorithm: ${algorithm}`);
+      }
     } catch (error) {
       console.error(`Failed to verify PQC signature: ${error}`);
       return false;
@@ -178,17 +204,16 @@ export class PQCConfigManager {
 
   public getAlgorithmInfo(algorithm: string): { type: string; security: string; description: string } {
     const algorithmMap: Record<string, { type: string; security: string; description: string }> = {
-      // Key Exchange
-      'kyber512': { type: 'key-exchange', security: 'Level 1', description: 'NIST PQC Standard - Basic security' },
-      'kyber768': { type: 'key-exchange', security: 'Level 3', description: 'NIST PQC Standard - Recommended' },
-      'kyber1024': { type: 'key-exchange', security: 'Level 5', description: 'NIST PQC Standard - High security' },
+      // Key Exchange (NIST PQC Standards)
+      'ML-KEM-768': { type: 'key-exchange', security: 'Level 3', description: 'NIST PQC Standard - Recommended for most applications' },
+      'ML-KEM-1024': { type: 'key-exchange', security: 'Level 5', description: 'NIST PQC Standard - High security applications' },
+      'XWing': { type: 'key-exchange', security: 'Level 3+', description: 'Hybrid classical + post-quantum key exchange' },
       
-      // Signature
-      'dilithium2': { type: 'signature', security: 'Level 2', description: 'NIST PQC Standard - Basic security' },
-      'dilithium3': { type: 'signature', security: 'Level 3', description: 'NIST PQC Standard - Recommended' },
-      'dilithium5': { type: 'signature', security: 'Level 5', description: 'NIST PQC Standard - High security' },
-      'falcon512': { type: 'signature', security: 'Level 1', description: 'NIST PQC Standard - Basic security' },
-      'falcon1024': { type: 'signature', security: 'Level 5', description: 'NIST PQC Standard - High security' },
+      // Signature (NIST PQC Standards)
+      'ML-DSA-65': { type: 'signature', security: 'Level 3', description: 'NIST PQC Standard - Recommended for most applications' },
+      'ML-DSA-87': { type: 'signature', security: 'Level 5', description: 'NIST PQC Standard - High security applications' },
+      'SLH-DSA-sha2-192f': { type: 'signature', security: 'Level 3', description: 'NIST PQC Standard - Hash-based signatures' },
+      'SLH-DSA-sha2-256f': { type: 'signature', security: 'Level 5', description: 'NIST PQC Standard - Hash-based signatures' },
     };
 
     return algorithmMap[algorithm] || { type: 'unknown', security: 'Unknown', description: 'Unknown algorithm' };

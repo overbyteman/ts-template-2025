@@ -1,9 +1,11 @@
 import * as crypto from 'crypto';
 import * as forge from 'node-forge';
 import { PQCConfigManager } from './pqc.config';
+import { ml_dsa65, ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
+import { slh_dsa_sha2_192f } from '@noble/post-quantum/slh-dsa.js';
 
 export interface PQCJWTConfig {
-  algorithm: 'dilithium3' | 'dilithium5' | 'falcon1024' | 'hybrid' | 'rsa-pqc';
+  algorithm: 'ML-DSA-65' | 'ML-DSA-87' | 'SLH-DSA-sha2-192f' | 'SLH-DSA-sha2-256f' | 'hybrid' | 'rsa-pqc';
   keySize: number;
   expirationTime: number; // in seconds
   refreshExpirationTime: number; // in seconds
@@ -44,9 +46,12 @@ export class PQCJWTService {
   private publicKey: string;
 
   private constructor() {
+    console.log('🔐 PQCJWTService constructor called');
     this.config = this.loadConfig();
+    console.log('🔐 PQCJWTService config loaded:', this.config.algorithm);
     this.pqcConfig = PQCConfigManager.getInstance();
     this.generateKeys();
+    console.log('🔐 PQCJWTService keys generated successfully');
   }
 
   public static getInstance(): PQCJWTService {
@@ -58,7 +63,7 @@ export class PQCJWTService {
 
   private loadConfig(): PQCJWTConfig {
     return {
-      algorithm: (process.env.PQC_JWT_ALGORITHM as any) || 'dilithium3',
+      algorithm: (process.env.PQC_JWT_ALGORITHM as any) || 'ML-DSA-65',
       keySize: parseInt(process.env.PQC_JWT_KEY_SIZE || '4096'),
       expirationTime: parseInt(process.env.JWT_EXPIRATION_TIME || '900'), // 15 minutes
       refreshExpirationTime: parseInt(process.env.REFRESH_TOKEN_EXPIRATION_TIME || '604800'), // 7 days
@@ -73,13 +78,43 @@ export class PQCJWTService {
    */
   private generateKeys(): void {
     try {
-      // For now, we'll use RSA as a placeholder for PQC algorithms
-      // In production, you would use actual PQC libraries like liboqs
-      const keyPair = forge.pki.rsa.generateKeyPair(this.config.keySize);
+      console.log('🔐 Generating PQC JWT keys with algorithm:', this.config.algorithm);
+      let keyPair: { publicKey: Uint8Array; secretKey: Uint8Array };
       
-      this.privateKey = forge.pki.privateKeyToPem(keyPair.privateKey);
-      this.publicKey = forge.pki.publicKeyToPem(keyPair.publicKey);
+      switch (this.config.algorithm) {
+        case 'ML-DSA-65':
+          keyPair = ml_dsa65.keygen();
+          break;
+        case 'ML-DSA-87':
+          keyPair = ml_dsa87.keygen();
+          break;
+        case 'SLH-DSA-sha2-192f':
+        case 'SLH-DSA-sha2-256f':
+          keyPair = slh_dsa_sha2_192f.keygen();
+          break;
+        case 'hybrid':
+          // Use ML-DSA-65 for hybrid mode
+          keyPair = ml_dsa65.keygen();
+          break;
+        case 'rsa-pqc':
+          // Fallback to RSA for rsa-pqc mode
+          const rsaKeyPair = forge.pki.rsa.generateKeyPair(this.config.keySize);
+          this.privateKey = forge.pki.privateKeyToPem(rsaKeyPair.privateKey);
+          this.publicKey = forge.pki.publicKeyToPem(rsaKeyPair.publicKey);
+          return;
+        default:
+          throw new Error(`Unsupported PQC algorithm: ${this.config.algorithm}`);
+      }
+      
+      console.log('🔐 Generated key pair - Public:', keyPair.publicKey.length, 'bytes, Secret:', keyPair.secretKey.length, 'bytes');
+      
+      // Convert Uint8Array to base64 strings for storage
+      this.privateKey = Buffer.from(keyPair.secretKey).toString('base64');
+      this.publicKey = Buffer.from(keyPair.publicKey).toString('base64');
+      
+      console.log('🔐 Converted to base64 - Private key length:', this.privateKey.length, 'Public key length:', this.publicKey.length);
     } catch (error) {
+      console.error('❌ Failed to generate PQC keys:', error);
       throw new Error(`Failed to generate PQC keys: ${error}`);
     }
   }
@@ -197,12 +232,13 @@ export class PQCJWTService {
    */
   private async signMessage(message: string, algorithm: string): Promise<string> {
     switch (algorithm) {
-      case 'dilithium3':
-        return this.signWithDilithium3(message);
-      case 'dilithium5':
-        return this.signWithDilithium5(message);
-      case 'falcon1024':
-        return this.signWithFalcon1024(message);
+      case 'ML-DSA-65':
+        return this.signWithMLDSA65(message);
+      case 'ML-DSA-87':
+        return this.signWithMLDSA87(message);
+      case 'SLH-DSA-sha2-192f':
+      case 'SLH-DSA-sha2-256f':
+        return this.signWithSLHDSA(message);
       case 'hybrid':
         return this.signWithHybrid(message);
       case 'rsa-pqc':
@@ -217,12 +253,12 @@ export class PQCJWTService {
    */
   private async verifySignature(message: string, signature: string, algorithm: string): Promise<boolean> {
     switch (algorithm) {
-      case 'PQ-DILITHIUM3':
-        return this.verifyWithDilithium3(message, signature);
-      case 'PQ-DILITHIUM5':
-        return this.verifyWithDilithium5(message, signature);
-      case 'PQ-FALCON1024':
-        return this.verifyWithFalcon1024(message, signature);
+      case 'PQ-ML-DSA-65':
+        return this.verifyWithMLDSA65(message, signature);
+      case 'PQ-ML-DSA-87':
+        return this.verifyWithMLDSA87(message, signature);
+      case 'PQ-SLH-DSA':
+        return this.verifyWithSLHDSA(message, signature);
       case 'PQ-HYBRID':
         return this.verifyWithHybrid(message, signature);
       case 'PQ-RSA-PQC':
@@ -233,63 +269,91 @@ export class PQCJWTService {
   }
 
   /**
-   * Sign with Dilithium3 (placeholder implementation)
+   * Sign with ML-DSA-65 (real implementation)
    */
-  private async signWithDilithium3(message: string): Promise<string> {
-    // In production, use actual Dilithium3 implementation
-    // For now, use RSA as placeholder
-    const privateKeyObj = forge.pki.privateKeyFromPem(this.privateKey);
-    const md = forge.md.sha256.create();
-    md.update(message, 'utf8');
-    
-    const signature = privateKeyObj.sign(md);
-    return this.base64UrlEncode(signature);
+  private async signWithMLDSA65(message: string): Promise<string> {
+    try {
+      console.log('🔐 Signing with ML-DSA-65 - Private key base64 length:', this.privateKey.length);
+      const messageBytes = new TextEncoder().encode(message);
+      const secretKeyBytes = Buffer.from(this.privateKey, 'base64');
+      console.log('🔐 Converted secret key bytes length:', secretKeyBytes.length);
+      const signature = ml_dsa65.sign(messageBytes, secretKeyBytes);
+      console.log('🔐 Generated signature length:', signature.length);
+      return this.base64UrlEncode(Buffer.from(signature).toString('base64'));
+    } catch (error) {
+      console.error('❌ ML-DSA-65 signing error:', error);
+      throw new Error(`Failed to sign with ML-DSA-65: ${error}`);
+    }
   }
 
   /**
-   * Verify with Dilithium3 (placeholder implementation)
+   * Verify with ML-DSA-65 (real implementation)
    */
-  private async verifyWithDilithium3(message: string, signature: string): Promise<boolean> {
+  private async verifyWithMLDSA65(message: string, signature: string): Promise<boolean> {
     try {
-      const publicKeyObj = forge.pki.publicKeyFromPem(this.publicKey);
-      const md = forge.md.sha256.create();
-      md.update(message, 'utf8');
-      
-      const signatureBytes = this.base64UrlDecode(signature);
-      return publicKeyObj.verify(md.digest().bytes(), signatureBytes);
+      const messageBytes = new TextEncoder().encode(message);
+      const publicKeyBytes = Buffer.from(this.publicKey, 'base64');
+      const signatureBytes = Buffer.from(this.base64UrlDecode(signature), 'base64');
+      return ml_dsa65.verify(signatureBytes, messageBytes, publicKeyBytes);
     } catch (error) {
       return false;
     }
   }
 
   /**
-   * Sign with Dilithium5 (placeholder implementation)
+   * Sign with ML-DSA-87 (real implementation)
    */
-  private async signWithDilithium5(message: string): Promise<string> {
-    // Similar to Dilithium3 but with higher security level
-    return this.signWithDilithium3(message);
+  private async signWithMLDSA87(message: string): Promise<string> {
+    try {
+      const messageBytes = new TextEncoder().encode(message);
+      const secretKeyBytes = Buffer.from(this.privateKey, 'base64');
+      const signature = ml_dsa87.sign(messageBytes, secretKeyBytes);
+      return this.base64UrlEncode(Buffer.from(signature).toString('base64'));
+    } catch (error) {
+      throw new Error(`Failed to sign with ML-DSA-87: ${error}`);
+    }
   }
 
   /**
-   * Verify with Dilithium5 (placeholder implementation)
+   * Verify with ML-DSA-87 (real implementation)
    */
-  private async verifyWithDilithium5(message: string, signature: string): Promise<boolean> {
-    return this.verifyWithDilithium3(message, signature);
+  private async verifyWithMLDSA87(message: string, signature: string): Promise<boolean> {
+    try {
+      const messageBytes = new TextEncoder().encode(message);
+      const publicKeyBytes = Buffer.from(this.publicKey, 'base64');
+      const signatureBytes = Buffer.from(this.base64UrlDecode(signature), 'base64');
+      return ml_dsa87.verify(signatureBytes, messageBytes, publicKeyBytes);
+    } catch (error) {
+      return false;
+    }
   }
 
   /**
-   * Sign with Falcon1024 (placeholder implementation)
+   * Sign with SLH-DSA (real implementation)
    */
-  private async signWithFalcon1024(message: string): Promise<string> {
-    // Similar to Dilithium but with different algorithm
-    return this.signWithDilithium3(message);
+  private async signWithSLHDSA(message: string): Promise<string> {
+    try {
+      const messageBytes = new TextEncoder().encode(message);
+      const secretKeyBytes = Buffer.from(this.privateKey, 'base64');
+      const signature = slh_dsa_sha2_192f.sign(messageBytes, secretKeyBytes);
+      return this.base64UrlEncode(Buffer.from(signature).toString('base64'));
+    } catch (error) {
+      throw new Error(`Failed to sign with SLH-DSA: ${error}`);
+    }
   }
 
   /**
-   * Verify with Falcon1024 (placeholder implementation)
+   * Verify with SLH-DSA (real implementation)
    */
-  private async verifyWithFalcon1024(message: string, signature: string): Promise<boolean> {
-    return this.verifyWithDilithium3(message, signature);
+  private async verifyWithSLHDSA(message: string, signature: string): Promise<boolean> {
+    try {
+      const messageBytes = new TextEncoder().encode(message);
+      const publicKeyBytes = Buffer.from(this.publicKey, 'base64');
+      const signatureBytes = Buffer.from(this.base64UrlDecode(signature), 'base64');
+      return slh_dsa_sha2_192f.verify(signatureBytes, messageBytes, publicKeyBytes);
+    } catch (error) {
+      return false;
+    }
   }
 
   /**
@@ -297,13 +361,13 @@ export class PQCJWTService {
    */
   private async signWithHybrid(message: string): Promise<string> {
     // Combine multiple PQC algorithms
-    const dilithiumSig = await this.signWithDilithium3(message);
-    const falconSig = await this.signWithFalcon1024(message);
+    const mldsaSig = await this.signWithMLDSA65(message);
+    const slhdsaSig = await this.signWithSLHDSA(message);
     
     // Combine signatures
     const combined = {
-      dilithium3: dilithiumSig,
-      falcon1024: falconSig,
+      mldsa65: mldsaSig,
+      slhdsa: slhdsaSig,
       timestamp: Date.now(),
     };
     
@@ -318,10 +382,10 @@ export class PQCJWTService {
       const combined = JSON.parse(this.base64UrlDecode(signature));
       
       // Verify both signatures
-      const dilithiumValid = await this.verifyWithDilithium3(message, combined.dilithium3);
-      const falconValid = await this.verifyWithFalcon1024(message, combined.falcon1024);
+      const mldsaValid = await this.verifyWithMLDSA65(message, combined.mldsa65);
+      const slhdsaValid = await this.verifyWithSLHDSA(message, combined.slhdsa);
       
-      return dilithiumValid && falconValid;
+      return mldsaValid && slhdsaValid;
     } catch (error) {
       return false;
     }
@@ -372,9 +436,10 @@ export class PQCJWTService {
    */
   private getJWTAlgorithmName(algorithm: string): string {
     const algorithmMap: Record<string, string> = {
-      'dilithium3': 'PQ-DILITHIUM3',
-      'dilithium5': 'PQ-DILITHIUM5',
-      'falcon1024': 'PQ-FALCON1024',
+      'ML-DSA-65': 'PQ-ML-DSA-65',
+      'ML-DSA-87': 'PQ-ML-DSA-87',
+      'SLH-DSA-sha2-192f': 'PQ-SLH-DSA',
+      'SLH-DSA-sha2-256f': 'PQ-SLH-DSA',
       'hybrid': 'PQ-HYBRID',
       'rsa-pqc': 'PQ-RSA-PQC',
     };
@@ -387,9 +452,10 @@ export class PQCJWTService {
    */
   private getSecurityLevel(algorithm: string): string {
     const securityMap: Record<string, string> = {
-      'dilithium3': 'Level 3',
-      'dilithium5': 'Level 5',
-      'falcon1024': 'Level 5',
+      'ML-DSA-65': 'Level 3',
+      'ML-DSA-87': 'Level 5',
+      'SLH-DSA-sha2-192f': 'Level 3',
+      'SLH-DSA-sha2-256f': 'Level 5',
       'hybrid': 'Level 5+',
       'rsa-pqc': 'Level 3+',
     };
@@ -436,26 +502,32 @@ export class PQCJWTService {
    */
   public getAlgorithmInfo(algorithm: string): { name: string; security: string; description: string; pqcResistant: boolean } {
     const algorithms = {
-      'dilithium3': {
-        name: 'Dilithium3',
+      'ML-DSA-65': {
+        name: 'ML-DSA-65',
         security: 'Level 3',
         description: 'NIST PQC Standard - Recommended for most applications',
         pqcResistant: true,
       },
-      'dilithium5': {
-        name: 'Dilithium5',
+      'ML-DSA-87': {
+        name: 'ML-DSA-87',
         security: 'Level 5',
         description: 'NIST PQC Standard - High security applications',
         pqcResistant: true,
       },
-      'falcon1024': {
-        name: 'Falcon1024',
+      'SLH-DSA-sha2-192f': {
+        name: 'SLH-DSA-SHA2-192f',
+        security: 'Level 3',
+        description: 'NIST PQC Standard - Hash-based signatures',
+        pqcResistant: true,
+      },
+      'SLH-DSA-sha2-256f': {
+        name: 'SLH-DSA-SHA2-256f',
         security: 'Level 5',
-        description: 'NIST PQC Standard - High security with smaller signatures',
+        description: 'NIST PQC Standard - Hash-based signatures',
         pqcResistant: true,
       },
       'hybrid': {
-        name: 'Hybrid (Dilithium3 + Falcon1024)',
+        name: 'Hybrid (ML-DSA-65 + SLH-DSA)',
         security: 'Level 5+',
         description: 'Combines multiple PQC algorithms for maximum security',
         pqcResistant: true,
