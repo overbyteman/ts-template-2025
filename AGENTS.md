@@ -43,21 +43,22 @@
 * [Nx](https://nx.dev)
 * [Bun Workspaces](https://bun.sh/docs/install/workspaces)
 
-**Estrutura sugerida:**
+**Estrutura atual:**
 
 ```
 /apps
-  ├── api/              # Serviço principal
   ├── auth/             # Serviço de autenticação e tokens
-  ├── worker/           # Background jobs / filas
+  ├── docs/             # Documentação centralizada da API
 /libs
   ├── domain/           # Entidades compartilháveis
+  ├── application/      # Casos de uso e DTOs
   ├── shared/           # Utilitários, tipos e middlewares comuns
   ├── abac/             # Policies e regras de autorização
+  ├── observability/    # Logging, tracing e métricas
 ```
 
 **Benefícios:**
-✅ Builds incrementais (`nx affected`)
+✅ Builds incrementais (`nx run-many`)
 ✅ Deploy seletivo
 ✅ Reutilização e isolamento entre serviços
 
@@ -159,14 +160,13 @@ jobs:
 ## 📘 **9. Documentação de API**
 
 Gerada automaticamente via **Elysia + OpenAPI Plugin**
-Visualização com **Redoc**:
+Visualização com **Scalar API Reference**:
 
 ```bash
-bun run generate:openapi
-bun run build:redoc
+bunx nx serve docs
 ```
 
-Saída: `/docs/index.html`
+Acesso: `http://localhost:3001/docs`
 
 ---
 
@@ -218,8 +218,10 @@ Configurar workspaces no `package.json`:
 
 ```bash
 bunx nx generate @nx/js:lib domain
+bunx nx generate @nx/js:lib application
 bunx nx generate @nx/js:lib shared
 bunx nx generate @nx/js:lib abac
+bunx nx generate @nx/js:lib observability
 ```
 
 ---
@@ -236,8 +238,9 @@ Instalar dependências:
 
 ```bash
 # Sempre use @latest para garantir versões LTS mais recentes
-bun add elysia drizzle-orm better-auth @casl/ability
-bun add -d @elysiajs/openapi @elysiajs/swagger @elysiajs/cors typescript
+bun add elysia@^1.4.10 drizzle-orm@^0.44.6 better-auth@^1.3.27 @casl/ability@^6.7.3
+bun add @opentelemetry/api@^1.9.0 pino@^10.0.0 pino-pretty@^13.1.2
+bun add -d @elysiajs/cors@^1.4.0 typescript@^5
 ```
 
 > 💡 **Dica:** Use `bun add <package>@latest` para garantir a versão mais recente e estável de cada pacote.
@@ -399,7 +402,7 @@ bunx nx lint auth
 bunx nx test auth
 
 # Build incremental baseado em mudanças
-bunx nx affected --target=build
+bunx nx run-many --target=build --affected
 ```
 
 ---
@@ -493,25 +496,32 @@ Perfeito. Aqui estão **as etapas a partir da 14**, dando continuidade ao plano 
 
 ---
 
-### **16. Criar documentação automática (OpenAPI + Redoc)**
+### **16. Criar documentação automática (OpenAPI + Scalar)**
 
-1. Instale plugin Elysia OpenAPI (versões LTS):
+1. Crie app de documentação:
 
    ```bash
-   bun add @elysiajs/openapi@latest redoc-cli@latest
+   bunx nx generate @nx/js:app docs
    ```
 
-2. Configure em `api/src/main.ts`:
+2. Instale dependências (versões LTS):
+
+   ```bash
+   bun add @scalar/api-reference@^1.2.0 @elysiajs/static@^1.1.0
+   ```
+
+3. Configure em `apps/docs/src/main.ts`:
 
    ```ts
-   import { openapi } from '@elysiajs/openapi';
-   app.use(openapi());
-   ```
-3. Gere a documentação:
-
-   ```bash
-   bun run generate:openapi
-   npx redoc-cli bundle openapi.json -o docs/index.html
+   import { Elysia } from 'elysia';
+   import { staticPlugin } from '@elysiajs/static';
+   import { ScalarApiReference } from '@scalar/api-reference';
+   
+   const app = new Elysia()
+     .use(staticPlugin())
+     .get('/docs', () => ScalarApiReference({
+       spec: { url: '/api-specs/auth.json' }
+     }));
    ```
 
 ---
@@ -537,8 +547,8 @@ Perfeito. Aqui estão **as etapas a partir da 14**, dando continuidade ao plano 
            with:
              bun-version: 1.1.26
          - run: bun install
-         - run: bunx nx affected --target=build --parallel=3
-         - run: bunx nx affected --target=test --parallel=3
+         - run: bunx nx run-many --target=build --parallel=3
+         - run: bunx nx run-many --target=test --parallel=3
    ```
 
 ---
@@ -589,23 +599,23 @@ Perfeito. Aqui estão **as etapas a partir da 14**, dando continuidade ao plano 
 
 ---
 
-### **20. Testar Integração API ↔ Auth**
+### **20. Testar Integração Auth ↔ Docs**
 
 1. Inicie os serviços:
 
    ```bash
   bunx nx serve auth
-  bunx nx serve api
+  bunx nx serve docs
    ```
 2. Realize login e obtenha token JWT:
 
    ```bash
-   curl -X POST http://localhost:3333/login -d '{"email":"user@test.com","password":"123"}'
+   curl -X POST http://localhost:3000/auth/signup -H 'Content-Type: application/json' -d '{"email":"user@test.com","password":"password123","name":"Test User","role":"user"}'
    ```
-3. Chame endpoint protegido da API:
+3. Acesse a documentação:
 
    ```bash
-   curl -H "Authorization: Bearer <token>" http://localhost:3000/me
+   open http://localhost:3001/docs
    ```
 
 ---
@@ -681,12 +691,12 @@ Perfeito. Aqui estão **as etapas a partir da 14**, dando continuidade ao plano 
 
 ### **24. Checklist Final**
 
-✅ Estrutura Nx com apps (`api`, `auth`, `worker`)
+✅ Estrutura Nx com apps (`auth`, `docs`)
 ✅ Clean Architecture por camadas
 ✅ Auth com **better-auth + mTLS/PQC**
 ✅ Autorização ABAC (`@casl/ability`)
 ✅ Observabilidade via **OpenTelemetry + Pino**
-✅ Docs automáticas (Redoc/OpenAPI)
+✅ Docs automáticas (Scalar/OpenAPI)
 ✅ CI/CD completo (GitHub Actions)
 ✅ Docker multi-stage otimizado
 
@@ -704,10 +714,11 @@ Perfeito. Aqui estão **as etapas a partir da 14**, dando continuidade ao plano 
 | Auth (User)     | better-auth                   |
 | Auth (Service)  | mTLS + PQC                    |
 | Serviço Auth    | `/apps/auth`                  |
+| Serviço Docs    | `/apps/docs`                  |
 | Autorização     | ABAC (@casl/ability)          |
-| CI/CD           | GitHub Actions + Nx affected  |
+| CI/CD           | GitHub Actions + Nx run-many  |
 | Observabilidade | OpenTelemetry + Pino          |
-| API Docs        | Redoc                         |
+| API Docs        | Scalar API Reference          |
 | Containers      | Docker Multi-Stage            |
 | Deploy          | GitHub Actions / K8s / Fly.io |
 

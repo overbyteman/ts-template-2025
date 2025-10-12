@@ -3,8 +3,6 @@ import './load-env';
 
 import { Elysia } from 'elysia';
 import { cors } from '@elysiajs/cors';
-import { swagger } from '@elysiajs/swagger';
-import { openapi } from '@elysiajs/openapi';
 import { loggerFactory } from '../../../libs/observability/src/logging/logger-factory';
 import { authRoutes } from './routes/auth.routes';
 import { enhancedObservability } from './middleware/enhanced-observability.middleware';
@@ -12,7 +10,7 @@ import { performance } from './middleware/performance.middleware';
 import { mtlsMiddleware, mtlsLoggingMiddleware } from './middleware/mtls.middleware';
 // Configurações movidas para shared ou removidas
 const serverConfig = {
-  port: parseInt(process.env.PORT || '3000')
+  port: parseInt(process.env.PORT || '3333')
 };
 
 const logger = loggerFactory.createLogger();
@@ -38,79 +36,17 @@ const app = new Elysia()
   .use(performance)
   .use(mtlsMiddleware)
   .use(mtlsLoggingMiddleware)
-  .use(openapi({
-    documentation: {
-      info: {
-        title: 'Auth Service API',
-        version: '1.0.0',
-        description: 'Authentication and authorization service'
-      },
-      tags: [
-        { name: 'Auth', description: 'Authentication endpoints' },
-        { name: 'Health', description: 'Health check endpoints' }
-      ]
-    }
-  }))
-  .use(swagger({
-    path: '/docs'
-  }))
   .use(authRoutes)
   .get('/', () => ({
     message: 'Auth Service is running!',
     version: '1.0.0',
     timestamp: new Date().toISOString()
-  }), {
-    detail: {
-      tags: ['Health'],
-      summary: 'Service status',
-      description: 'Get basic service information and status',
-      responses: {
-        200: {
-          description: 'Service is running',
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                properties: {
-                  message: { type: 'string' },
-                  version: { type: 'string' },
-                  timestamp: { type: 'string', format: 'date-time' }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  })
+  }))
   .get('/health', () => ({
     status: 'healthy',
     timestamp: new Date().toISOString(),
     service: 'auth'
-  }), {
-    detail: {
-      tags: ['Health'],
-      summary: 'Health check',
-      description: 'Basic health check endpoint',
-      responses: {
-        200: {
-          description: 'Service is healthy',
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                properties: {
-                  status: { type: 'string', example: 'healthy' },
-                  timestamp: { type: 'string', format: 'date-time' },
-                  service: { type: 'string', example: 'auth' }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  })
+  }))
   // Email health check removed - not needed for auth-only service
   .get('/health/observability', async () => {
     try {
@@ -133,32 +69,6 @@ const app = new Elysia()
         error: error instanceof Error ? error.message : 'Unknown error',
         timestamp: new Date().toISOString()
       };
-    }
-  }, {
-    detail: {
-      tags: ['Health'],
-      summary: 'Observability service health check',
-      description: 'Check the health status of the OpenTelemetry observability service',
-      responses: {
-        200: {
-          description: 'Observability service health status',
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                properties: {
-                  status: { type: 'string', enum: ['healthy', 'unhealthy'] },
-                  provider: { type: 'string', example: 'opentelemetry' },
-                  traceId: { type: 'string', nullable: true },
-                  spanId: { type: 'string', nullable: true },
-                  error: { type: 'string', nullable: true },
-                  timestamp: { type: 'string', format: 'date-time' }
-                }
-              }
-            }
-          }
-        }
-      }
     }
   })
   .get('/health/performance', async () => {
@@ -190,47 +100,6 @@ const app = new Elysia()
         error: error instanceof Error ? error.message : 'Unknown error',
         timestamp: new Date().toISOString()
       };
-    }
-  }, {
-    detail: {
-      tags: ['Health'],
-      summary: 'Performance health check',
-      description: 'Check system performance metrics including memory usage, uptime, and CPU usage',
-      responses: {
-        200: {
-          description: 'Performance metrics retrieved successfully',
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                properties: {
-                  status: { type: 'string', enum: ['healthy', 'unhealthy'] },
-                  provider: { type: 'string', example: 'system' },
-                  memory: {
-                    type: 'object',
-                    properties: {
-                      rss: { type: 'string', example: '45MB' },
-                      heapUsed: { type: 'string', example: '23MB' },
-                      heapTotal: { type: 'string', example: '32MB' },
-                      external: { type: 'string', example: '2MB' }
-                    }
-                  },
-                  uptime: { type: 'string', example: '3600s' },
-                  cpu: {
-                    type: 'object',
-                    properties: {
-                      user: { type: 'number' },
-                      system: { type: 'number' }
-                    }
-                  },
-                  error: { type: 'string', nullable: true },
-                  timestamp: { type: 'string', format: 'date-time' }
-                }
-              }
-            }
-          }
-        }
-      }
     }
   })
   .get('/health/detailed', async () => {
@@ -284,45 +153,14 @@ const app = new Elysia()
         timestamp: new Date().toISOString()
       };
     }
-  }, {
-    detail: {
-      tags: ['Health'],
-      summary: 'Detailed health check',
-      description: 'Comprehensive health check for all services including audit, observability, performance, and database',
-      responses: {
-        200: {
-          description: 'Detailed health status for all services',
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                properties: {
-                  status: { type: 'string', enum: ['healthy', 'unhealthy'] },
-                  service: { type: 'string', example: 'auth' },
-                  timestamp: { type: 'string', format: 'date-time' },
-                  services: {
-                    type: 'object',
-                    properties: {
-                      observability: { type: 'object' },
-                      performance: { type: 'object' },
-                      database: { type: 'object' }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
   })
   .onError(({ error, set }) => {
-    logger.error('Error:', error);
+    logger.error('Error:', error as Error);
     set.status = 500;
     return {
       success: false,
       error: 'Internal Server Error',
-      message: error instanceof Error ? error.message : 'Unknown error'
+      message: error instanceof Error ? error.message : String(error)
     };
   });
 

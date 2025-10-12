@@ -42,9 +42,9 @@ export interface AppConfig {
 export function loadConfig(): AppConfig {
   return {
     app: {
-      name: 'TS Template 2025 - Documentation Service',
+      name: 'TS Template 2025 - Documentation Gateway',
       version: process.env.SERVICE_VERSION || '1.0.0',
-      description: 'Centralized API documentation for all microservices',
+      description: 'Centralized API Documentation Gateway for all microservices',
       environment: process.env.NODE_ENV || 'development'
     },
     server: {
@@ -60,8 +60,8 @@ export function loadConfig(): AppConfig {
       ]
     },
     docs: {
-      title: 'TS Template 2025 - API Documentation',
-      description: 'Complete API documentation for all microservices in the TS Template 2025 project',
+      title: 'TS Template 2025 - API Documentation Gateway',
+      description: 'Centralized API Documentation Gateway for all microservices in the TS Template 2025 project',
       version: '1.0.0',
       contact: {
         name: 'TS Template 2025 Team',
@@ -77,7 +77,7 @@ export function loadConfig(): AppConfig {
       auth: {
         name: 'Authentication Service',
         url: process.env.AUTH_SERVICE_URL || 'http://localhost:3333',
-        specUrl: process.env.AUTH_SPEC_URL || 'http://localhost:3333/openapi.json',
+        specUrl: process.env.AUTH_SPEC_URL || '/static/api-specs/auth.json',
         description: 'Authentication and authorization service with PQC security'
       }
     }
