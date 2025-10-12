@@ -1,7 +1,7 @@
 {
   "name": "docs",
   "version": "0.0.1",
-  "description": "Centralized API documentation using Scalar",
+  "description": "Pure Swagger UI documentation server",
   "type": "module",
   "scripts": {
     "start": "bun run src/main.ts",
@@ -12,9 +12,7 @@
   },
   "dependencies": {
     "elysia": "^1.1.0",
-    "@elysiajs/cors": "^1.1.0",
-    "@elysiajs/static": "^1.1.0",
-    "@scalar/api-reference": "^1.2.0"
+    "@elysiajs/static": "^1.1.0"
   },
   "devDependencies": {
     "typescript": "^5.0.0",
