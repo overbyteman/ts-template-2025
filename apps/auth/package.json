@@ -16,19 +16,8 @@
     "drizzle:generate": "drizzle-kit generate",
     "drizzle:migrate": "drizzle-kit migrate",
     "drizzle:studio": "drizzle-kit studio",
-    "secrets:generate": "bun run scripts/generate-secrets.ts",
-    "secrets:rotate": "bun run scripts/rotate-secrets.ts",
     "secrets:validate": "bun run src/main.ts --validate-only",
-    "test:email": "bun run scripts/test-email.ts",
-    "test:audit": "bun run scripts/test-audit.ts",
-    "test:observability": "bun run scripts/test-observability.ts",
-    "test:enhanced-observability": "bun run scripts/test-enhanced-observability.ts",
-    "migrate:audit": "bun run scripts/create-audit-table.ts",
-    "migrate:auth": "bun run scripts/create-auth-tables.ts",
-    "test:auth": "bun run scripts/test-auth.ts",
-    "generate:openapi": "bun run scripts/generate-openapi.ts",
-    "build:redoc": "bun run scripts/build-redoc.ts",
-    "serve:docs": "bun run scripts/serve-docs.ts"
+    "test:auth": "curl -X POST http://localhost:3000/auth/signup -H 'Content-Type: application/json' -d '{\"email\":\"test@example.com\",\"password\":\"password123\",\"name\":\"Test User\",\"role\":\"user\"}'"
   },
   "dependencies": {
     "@casl/ability": "^6.7.3",

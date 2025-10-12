@@ -13,8 +13,10 @@
       "@presentation/*": ["apps/auth/src/presentation/*"],
       "@shared/*": ["libs/shared/src/*"],
       "@abac/*": ["libs/abac/src/*"],
+      "@observability/*": ["libs/observability/src/*"],
       "@shared": ["libs/shared/src/index.ts"],
-      "@abac": ["libs/abac/src/index.ts"]
+      "@abac": ["libs/abac/src/index.ts"],
+      "@observability": ["libs/observability/src/index.ts"]
     }
   },
   "files": ["src/main.ts"],

@@ -1,17 +1,14 @@
-import { PQCPasswordHasher } from './security/pqc-password-hasher';
-import { PQCTokenGenerator } from './security/pqc-token-generator';
-import { UserRepository } from './repositories/user.repository';
-import { PasswordHasher } from '../../../libs/domain/src/interfaces/password-hasher.interface';
-import { TokenGenerator } from '../../../libs/domain/src/interfaces/token-generator.interface';
-import { AuthRepository } from '../../domain/interfaces/auth-repository.interface';
-import { MemoryCacheService, CacheService } from './cache/memory-cache';
-import { UserCacheService, MemoryUserCacheService } from './cache/user-cache';
-import { EnhancedLogger } from './logging/enhanced-logger';
-import { loggerFactory } from './logging/logger-factory';
-import { EmailValidatorImpl, EmailValidator } from './validation/email-validator';
-import { InMemoryEventBus, EventBus } from './events/event-bus';
-import { ConsoleNotificationService, EmailNotificationService, NotificationService } from './notifications/notification-service';
-import { ConsoleAuditLogger, DatabaseAuditLogger, AuditLogger } from './audit/audit-log';
+import { PQCPasswordService } from '@shared/security/pqc-password.service';
+import { PQCJWTService } from '@shared/security/pqc-jwt.service';
+import { UserRepository } from '../models/repositories/user.repository';
+import { PasswordHasher } from '@domain/interfaces/password-hasher.interface';
+import { TokenGenerator } from '@domain/interfaces/token-generator.interface';
+import { AuthRepository } from '@domain/interfaces/repository.interface';
+import { MemoryCacheService, CacheService } from '@shared/cache/memory-cache';
+import { UserCacheService, MemoryUserCacheService } from '@shared/cache/user-cache';
+import { loggerFactory } from '../../../../libs/observability/src/logging/logger-factory';
+import { EmailValidatorImpl, EmailValidator } from '@shared/validation/email-validator';
+// Event bus and audit removed - not needed for simplified auth service
 
 export class Container {
   private static instance: Container;
@@ -20,11 +17,8 @@ export class Container {
   private _authRepository: AuthRepository | null = null;
   private _cacheService: CacheService | null = null;
   private _userCacheService: UserCacheService | null = null;
-  private _logger: EnhancedLogger | null = null;
+  private _logger: any | null = null;
   private _emailValidator: EmailValidator | null = null;
-  private _eventBus: EventBus | null = null;
-  private _notificationService: NotificationService | null = null;
-  private _auditLogger: AuditLogger | null = null;
 
   private constructor() {}
 
@@ -36,15 +30,14 @@ export class Container {
   }
 
   get passwordHasher(): PasswordHasher {
-    if (!this._passwordHasher) {
-      this._passwordHasher = new PQCPasswordHasher();
-    }
+    // Force recreation to ensure fresh environment variables
+    this._passwordHasher = PQCPasswordService.getInstance();
     return this._passwordHasher;
   }
 
   get tokenGenerator(): TokenGenerator {
     if (!this._tokenGenerator) {
-      this._tokenGenerator = new PQCTokenGenerator();
+      this._tokenGenerator = PQCJWTService.getInstance();
     }
     return this._tokenGenerator;
   }
@@ -70,7 +63,7 @@ export class Container {
     return this._userCacheService;
   }
 
-  get logger(): EnhancedLogger {
+  get logger(): any {
     if (!this._logger) {
       this._logger = loggerFactory.createLogger();
     }
@@ -84,31 +77,7 @@ export class Container {
     return this._emailValidator;
   }
 
-  get eventBus(): EventBus {
-    if (!this._eventBus) {
-      this._eventBus = new InMemoryEventBus();
-    }
-    return this._eventBus;
-  }
-
-  get notificationService(): NotificationService {
-    if (!this._notificationService) {
-      // Use EmailNotificationService for production, ConsoleNotificationService for development
-      const isDevelopment = process.env.NODE_ENV === 'development';
-      this._notificationService = isDevelopment 
-        ? new ConsoleNotificationService() 
-        : new EmailNotificationService();
-    }
-    return this._notificationService;
-  }
-
-  get auditLogger(): AuditLogger {
-    if (!this._auditLogger) {
-      // Always use DatabaseAuditLogger for now
-      this._auditLogger = new DatabaseAuditLogger();
-    }
-    return this._auditLogger;
-  }
+  // Event bus and audit logger removed - not needed for simplified auth service
 }
 
 export const container = Container.getInstance();

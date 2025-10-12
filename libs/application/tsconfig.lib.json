@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "../../dist/out-tsc",
+    "baseUrl": "../../",
+    "declaration": true,
+    "types": ["node"],
+    "paths": {
+      "@domain/*": ["libs/domain/src/*"],
+      "@application/*": ["libs/application/src/*"],
+      "@shared/*": ["libs/shared/src/*"],
+      "@abac/*": ["libs/abac/src/*"],
+      "@observability/*": ["libs/observability/src/*"],
+      "@domain": ["libs/domain/src/index.ts"],
+      "@application": ["libs/application/src/index.ts"],
+      "@shared": ["libs/shared/src/index.ts"],
+      "@abac": ["libs/abac/src/index.ts"],
+      "@observability": ["libs/observability/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["jest.config.ts", "src/**/*.spec.ts", "src/**/*.test.ts"]
+}

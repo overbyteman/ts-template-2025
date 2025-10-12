@@ -98,6 +98,12 @@ show_help() {
     echo -e "    ${CYAN}db:setup${NC}         Setup database"
     echo -e "    ${CYAN}db:migrate${NC}       Run database migrations"
     echo -e "    ${CYAN}db:seed${NC}          Seed database"
+    echo -e "    ${CYAN}db:start${NC}         Start PostgreSQL with Docker"
+    echo -e "    ${CYAN}db:stop${NC}          Stop PostgreSQL container"
+    echo -e "    ${CYAN}db:reset${NC}         Reset database (drop and recreate)"
+    echo -e "    ${CYAN}db:connect${NC}       Connect to PostgreSQL"
+    echo -e "    ${CYAN}db:backup${NC}        Backup database"
+    echo -e "    ${CYAN}db:restore${NC}       Restore database"
     echo -e "    ${CYAN}logs:show${NC}        Show application logs"
     echo -e "    ${CYAN}logs:clear${NC}       Clear application logs"
     echo
@@ -538,112 +544,111 @@ dev_status() {
 }
 
 # Database functions
+db_start() {
+    print_info "Starting PostgreSQL with Docker..."
+    
+    # Start PostgreSQL container
+    docker-compose up -d postgres
+    
+    # Wait for PostgreSQL to be ready
+    print_info "Waiting for PostgreSQL to be ready..."
+    for i in {1..30}; do
+        if docker exec ts-template-2025-postgres pg_isready -U postgres -d auth_db >/dev/null 2>&1; then
+            print_success "PostgreSQL is ready!"
+            break
+        fi
+        if [ $i -eq 30 ]; then
+            print_error "PostgreSQL failed to start after 30 seconds"
+            exit 1
+        fi
+        sleep 1
+    done
+    
+    print_success "PostgreSQL started successfully"
+    print_info "Database URL: postgresql://postgres:password@localhost:5432/auth_db"
+    print_info "PgAdmin URL: http://localhost:8080 (admin@ts-template-2025.com / admin123)"
+}
+
+db_stop() {
+    print_info "Stopping PostgreSQL container..."
+    docker-compose stop postgres
+    print_success "PostgreSQL stopped"
+}
+
+db_reset() {
+    print_info "Resetting database (drop and recreate)..."
+    
+    # Stop and remove containers and volumes
+    docker-compose down -v
+    
+    # Start fresh
+    db_start
+    
+    print_success "Database reset completed"
+}
+
+db_connect() {
+    print_info "Connecting to PostgreSQL..."
+    
+    if ! docker ps | grep -q "ts-template-2025-postgres"; then
+        print_error "PostgreSQL container is not running. Start it first with:"
+        print_info "./cli.sh db:start"
+        exit 1
+    fi
+    
+    print_info "Connecting to PostgreSQL (use \\q to quit)..."
+    docker exec -it ts-template-2025-postgres psql -U postgres -d auth_db
+}
+
+db_backup() {
+    print_info "Creating database backup..."
+    
+    if ! docker ps | grep -q "ts-template-2025-postgres"; then
+        print_error "PostgreSQL container is not running. Start it first with:"
+        print_info "./cli.sh db:start"
+        exit 1
+    fi
+    
+    BACKUP_FILE="backup_$(date +%Y%m%d_%H%M%S).sql"
+    docker exec ts-template-2025-postgres pg_dump -U postgres -d auth_db > "backups/$BACKUP_FILE"
+    
+    print_success "Database backup created: backups/$BACKUP_FILE"
+}
+
+db_restore() {
+    print_info "Restoring database from backup..."
+    
+    if [ -z "$1" ]; then
+        print_error "Please specify backup file: ./cli.sh db:restore <backup_file>"
+        exit 1
+    fi
+    
+    if ! docker ps | grep -q "ts-template-2025-postgres"; then
+        print_error "PostgreSQL container is not running. Start it first with:"
+        print_info "./cli.sh db:start"
+        exit 1
+    fi
+    
+    if [ ! -f "$1" ]; then
+        print_error "Backup file not found: $1"
+        exit 1
+    fi
+    
+    docker exec -i ts-template-2025-postgres psql -U postgres -d auth_db < "$1"
+    print_success "Database restored from: $1"
+}
+
 db_setup() {
     print_info "Setting up database for environment: $ENVIRONMENT"
     
-    case $ENVIRONMENT in
-        "dev")
-            print_info "Setting up PostgreSQL database..."
-            
-            # Check if PostgreSQL container is running
-            if ! docker ps | grep -q "ts-template-2025-postgres-$ENVIRONMENT"; then
-                print_error "PostgreSQL container is not running. Please start the environment first:"
-                print_info "./cli.sh docker:run -e $ENVIRONMENT"
-                exit 1
-            fi
-            
-            # Wait for PostgreSQL to be ready
-            print_info "Waiting for PostgreSQL to be ready..."
-            for i in {1..30}; do
-                if docker exec ts-template-2025-postgres-$ENVIRONMENT pg_isready -U auth_user -d auth_$ENVIRONMENT >/dev/null 2>&1; then
-                    print_success "PostgreSQL is ready!"
-                    break
-                fi
-                if [ $i -eq 30 ]; then
-                    print_error "PostgreSQL failed to start after 30 seconds"
-                    exit 1
-                fi
-                sleep 1
-            done
-            
-            # Create tables
-            docker exec -i ts-template-2025-postgres-$ENVIRONMENT psql -U auth_user -d auth_$ENVIRONMENT << 'EOF'
--- Drop existing tables if they exist
-DROP TABLE IF EXISTS refresh_tokens CASCADE;
-DROP TABLE IF EXISTS users CASCADE;
-
--- Create enum for user roles
-CREATE TYPE user_role AS ENUM ('admin', 'user');
-
--- Create users table
-CREATE TABLE users (
-  id VARCHAR(255) PRIMARY KEY,
-  email VARCHAR(255) NOT NULL UNIQUE,
-  name VARCHAR(255) NOT NULL,
-  role user_role NOT NULL DEFAULT 'user',
-  password_hash VARCHAR(500) NOT NULL,
-  password_salt VARCHAR(255) NOT NULL,
-  password_algorithm VARCHAR(50) NOT NULL DEFAULT 'argon2id',
-  password_parameters VARCHAR(1000),
-  is_email_verified BOOLEAN NOT NULL DEFAULT false,
-  last_login_at TIMESTAMP,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
--- Create refresh_tokens table
-CREATE TABLE refresh_tokens (
-  id VARCHAR(255) PRIMARY KEY,
-  user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  token VARCHAR(1000) NOT NULL UNIQUE,
-  algorithm VARCHAR(50) NOT NULL DEFAULT 'dilithium3',
-  security_level VARCHAR(50) NOT NULL DEFAULT 'Level 3',
-  hybrid_mode BOOLEAN NOT NULL DEFAULT false,
-  expires_at TIMESTAMP NOT NULL,
-  is_revoked BOOLEAN NOT NULL DEFAULT false,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
--- Create audit_logs table
-CREATE TABLE IF NOT EXISTS audit_logs (
-  id TEXT PRIMARY KEY,
-  user_id TEXT,
-  action TEXT NOT NULL,
-  resource TEXT NOT NULL,
-  resource_id TEXT NOT NULL,
-  details TEXT,
-  ip_address TEXT,
-  user_agent TEXT,
-  timestamp TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
--- Create indexes
-CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
-CREATE INDEX IF NOT EXISTS idx_users_created_at ON users(created_at);
-CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user_id ON refresh_tokens(user_id);
-CREATE INDEX IF NOT EXISTS idx_refresh_tokens_token ON refresh_tokens(token);
-CREATE INDEX IF NOT EXISTS idx_refresh_tokens_expires_at ON refresh_tokens(expires_at);
-CREATE INDEX IF NOT EXISTS idx_audit_logs_user_id ON audit_logs(user_id);
-CREATE INDEX IF NOT EXISTS idx_audit_logs_action ON audit_logs(action);
-CREATE INDEX IF NOT EXISTS idx_audit_logs_resource ON audit_logs(resource);
-CREATE INDEX IF NOT EXISTS idx_audit_logs_timestamp ON audit_logs(timestamp);
-
--- Show created tables
-\dt
-EOF
-            ;;
-        "prod")
-            print_info "Production environment uses external managed services"
-            print_warning "Database setup should be handled by your infrastructure team"
-            ;;
-        *)
-            print_error "Unknown environment: $ENVIRONMENT. Use 'dev' or 'prod'"
-            exit 1
-            ;;
-    esac
+    # Start PostgreSQL if not running
+    if ! docker ps | grep -q "ts-template-2025-postgres"; then
+        print_info "PostgreSQL not running, starting it first..."
+        db_start
+    fi
     
+    # The database schema is already created by the init-db.sql script
+    print_info "Database schema is automatically created by Docker init script"
     print_success "Database setup completed"
 }
 
@@ -782,6 +787,12 @@ main() {
         "db:setup") db_setup ;;
         "db:migrate") db_migrate ;;
         "db:seed") db_seed ;;
+        "db:start") db_start ;;
+        "db:stop") db_stop ;;
+        "db:reset") db_reset ;;
+        "db:connect") db_connect ;;
+        "db:backup") db_backup ;;
+        "db:restore") db_restore "$2" ;;
         
         # Log commands
         "logs:show") logs_show ;;

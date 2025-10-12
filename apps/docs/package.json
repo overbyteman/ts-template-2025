@@ -1,0 +1,23 @@
+{
+  "name": "docs",
+  "version": "0.0.1",
+  "description": "Centralized API documentation using Scalar",
+  "type": "module",
+  "scripts": {
+    "start": "bun run src/main.ts",
+    "build": "bun build src/main.ts --outfile ../../dist/apps/docs/main.js --target bun --minify",
+    "dev": "bun run --hot src/main.ts",
+    "lint": "nx lint docs",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "elysia": "^1.1.0",
+    "@elysiajs/cors": "^1.1.0",
+    "@elysiajs/static": "^1.1.0",
+    "@scalar/api-reference": "^1.2.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0",
+    "@types/node": "^20.0.0"
+  }
+}

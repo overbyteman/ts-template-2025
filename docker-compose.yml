@@ -1,153 +1,52 @@
 version: '3.8'
 
 services:
-  # Certificate Generator Service (runs once to generate certificates)
-  cert-generator:
-    image: alpine:latest
-    container_name: ts-template-2025-cert-generator
-    volumes:
-      - ./apps/auth/certs:/certs
-    networks:
-      - ts-template-network
-    command: |
-      sh -c '
-        echo "🔐 Generating mTLS certificates for Docker..."
-        
-        # Check if certificates already exist
-        if [ -f "/certs/ca-cert.pem" ] && [ -f "/certs/server-cert.pem" ] && [ -f "/certs/client-cert.pem" ]; then
-          echo "✅ Certificates already exist, skipping generation"
-          exit 0
-        fi
-        
-        # Install OpenSSL
-        apk add --no-cache openssl
-        
-        # Generate CA
-        openssl genrsa -out /certs/ca-key.pem 4096
-        openssl req -new -x509 -days 365 -key /certs/ca-key.pem -out /certs/ca-cert.pem -subj "/C=BR/ST=SP/L=SaoPaulo/O=TS-Template/OU=IT/CN=TS-Template-CA"
-        
-        # Generate server certificate
-        openssl genrsa -out /certs/server-key.pem 4096
-        openssl req -new -key /certs/server-key.pem -out /certs/server.csr -subj "/C=BR/ST=SP/L=SaoPaulo/O=TS-Template/OU=IT/CN=localhost"
-        openssl x509 -req -days 365 -in /certs/server.csr -CA /certs/ca-cert.pem -CAkey /certs/ca-key.pem -out /certs/server-cert.pem -CAcreateserial
-        
-        # Generate client certificate
-        openssl genrsa -out /certs/client-key.pem 4096
-        openssl req -new -key /certs/client-key.pem -out /certs/client.csr -subj "/C=BR/ST=SP/L=SaoPaulo/O=TS-Template/OU=IT/CN=client"
-        openssl x509 -req -days 365 -in /certs/client.csr -CA /certs/ca-cert.pem -CAkey /certs/ca-key.pem -out /certs/client-cert.pem -CAcreateserial
-        
-        # Clean up CSRs
-        rm /certs/server.csr /certs/client.csr
-        
-        # Set proper permissions
-        chmod 644 /certs/*.pem
-        chmod 600 /certs/*-key.pem
-        
-        echo "✅ mTLS certificates generated successfully"
-        echo "📁 Certificates location: /certs/"
-        echo "🔐 CA Certificate: ca-cert.pem"
-        echo "🔐 Server Certificate: server-cert.pem"
-        echo "🔐 Client Certificate: client-cert.pem"
-      '
-    restart: "no"
-
-  # PostgreSQL Database
   postgres:
     image: postgres:15-alpine
     container_name: ts-template-2025-postgres
+    restart: unless-stopped
     environment:
-      - POSTGRES_DB=auth_dev
-      - POSTGRES_USER=auth_user
-      - POSTGRES_PASSWORD=auth_password
+      POSTGRES_DB: auth_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --lc-collate=C --lc-ctype=C"
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
     networks:
       - ts-template-network
-    restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U auth_user -d auth_dev"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
+      test: ["CMD-SHELL", "pg_isready -U postgres -d auth_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
-  # Auth Service with mTLS support
-  auth:
-    build:
-      context: .
-      dockerfile: apps/auth/Dockerfile
-    container_name: ts-template-2025-auth
-    ports:
-      - "3333:3333"  # HTTP
-      - "3443:3443"  # HTTPS with mTLS
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: ts-template-2025-pgadmin
+    restart: unless-stopped
     environment:
-      - NODE_ENV=development
-      - PORT=3333
-      - HTTPS_PORT=3443
-      - LOG_LEVEL=debug
-      - DATABASE_URL=postgresql://auth_user:auth_password@postgres:5432/auth_dev
-      - DATABASE_TYPE=postgresql
-      - AUTH_SECRET=dev-secret-key-for-development-only
-      - JWT_SECRET=dev-jwt-secret-that-is-at-least-32-characters-long
-      - REFRESH_TOKEN_SECRET=dev-refresh-secret-that-is-at-least-32-characters-long
-      - ENCRYPTION_KEY=dev-encryption-key-32-chars-long
-      - EMAIL_PROVIDER=smtp
-      - SMTP_HOST=localhost
-      - SMTP_PORT=1025
-      - SMTP_USER=test
-      - SMTP_PASS=test
-      - SMTP_SECURE=false
-      - OTEL_SERVICE_NAME=auth-service-docker
-      - OTEL_SERVICE_VERSION=1.0.0
-      - OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
-      - CORS_ORIGIN=http://localhost:3333
-      - RATE_LIMIT_WINDOW_MS=900000
-      - RATE_LIMIT_MAX_REQUESTS=100
-      - MTLS_ENABLED=true
-      - MTLS_REJECT_UNAUTHORIZED=true
-      - MTLS_MIN_VERSION=TLSv1.2
-      - MTLS_MAX_VERSION=TLSv1.3
-      - PQC_ENABLED=false
-      - PQC_HYBRID_MODE=true
-      - PQC_PASSWORD_ALGORITHM=argon2id
-      - PQC_PASSWORD_MEMORY_COST=65536
-      - PQC_PASSWORD_TIME_COST=3
-      - PQC_PASSWORD_PARALLELISM=4
-      - PQC_PASSWORD_SALT_LENGTH=32
-      - PQC_PASSWORD_KEY_LENGTH=64
-      - PQC_PASSWORD_HYBRID_MODE=true
-      - PQC_JWT_ALGORITHM=dilithium3
-      - PQC_JWT_KEY_SIZE=4096
-      - PQC_JWT_HYBRID_MODE=true
+      PGADMIN_DEFAULT_EMAIL: admin@ts-template-2025.com
+      PGADMIN_DEFAULT_PASSWORD: admin123
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+    ports:
+      - "8080:80"
     volumes:
-      - ./apps/auth/certs:/app/certs:ro  # Mount certificates
-      - auth_data:/app/data
-      - auth_logs:/app/logs
+      - pgadmin_data:/var/lib/pgadmin
     networks:
       - ts-template-network
-    restart: unless-stopped
     depends_on:
-      - cert-generator
-      - postgres
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3333/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
+      postgres:
+        condition: service_healthy
 
 volumes:
-  auth_data:
-    driver: local
-  auth_logs:
-    driver: local
   postgres_data:
+    driver: local
+  pgadmin_data:
     driver: local
 
 networks:
   ts-template-network:
     driver: bridge
-    ipam:
-      config:
-        - subnet: 172.25.0.0/16

@@ -1,6 +1,7 @@
 import { Pool, PoolClient } from 'pg';
-import { envConfig } from '../config/env.config';
-import { logger } from '../logging/enhanced-logger';
+import { loggerFactory } from '../../../../../libs/observability/src/logging/logger-factory';
+
+const logger = loggerFactory.createLogger();
 
 // Database interface for type safety
 export interface Database {
@@ -70,7 +71,7 @@ export class DatabaseClient {
 
   constructor() {
     // Parse DATABASE_URL or use individual components
-    const dbUrl = envConfig.database.url;
+    const dbUrl = process.env.DATABASE_URL || 'postgresql://localhost:5432/auth_db';
     let config;
     
     if (dbUrl.includes('postgresql://')) {
@@ -263,9 +264,44 @@ export class DatabaseClient {
       client.release();
     }
   }
+
+  async updateLastLogin(userId: string, loginAt: Date): Promise<void> {
+    const client = await this.pool.connect();
+    try {
+      await client.query(
+        'UPDATE users SET "last_login_at" = $1, "updated_at" = $2 WHERE id = $3',
+        [loginAt, new Date(), userId]
+      );
+    } finally {
+      client.release();
+    }
+  }
+
+  async revokeRefreshToken(tokenId: string): Promise<void> {
+    const client = await this.pool.connect();
+    try {
+      await client.query(
+        'DELETE FROM refresh_tokens WHERE id = $1',
+        [tokenId]
+      );
+    } finally {
+      client.release();
+    }
+  }
+
+  async revokeAllRefreshTokens(userId: string): Promise<void> {
+    const client = await this.pool.connect();
+    try {
+      await client.query(
+        'DELETE FROM refresh_tokens WHERE "userId" = $1',
+        [userId]
+      );
+    } finally {
+      client.release();
+    }
+  }
 }
 
-// Singleton instance
 export const db = new DatabaseClient();
 
 // Connection management functions

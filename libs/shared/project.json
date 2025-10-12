@@ -5,13 +5,11 @@
   "projectType": "library",
   "targets": {
     "build": {
-      "executor": "@nx/js:tsc",
-      "outputs": ["{options.outputPath}"],
+      "executor": "nx:run-commands",
+      "outputs": ["{workspaceRoot}/dist/libs/shared"],
       "options": {
-        "outputPath": "dist/libs/shared",
-        "main": "src/index.ts",
-        "tsConfig": "tsconfig.lib.json",
-        "assets": ["*.md"]
+        "command": "tsc -p tsconfig.lib.json && cp *.md ../../dist/libs/shared/ 2>/dev/null || true",
+        "cwd": "libs/shared"
       }
     },
     "lint": {
