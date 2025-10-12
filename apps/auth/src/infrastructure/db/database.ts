@@ -6,7 +6,7 @@ import { migrate } from 'drizzle-orm/bun-sqlite/migrator';
 const sqlite = new Database('auth.db');
 export const db = drizzle(sqlite);
 
-// Executar migrações automaticamente
-migrate(db, { migrationsFolder: './drizzle' });
+// Executar migrações automaticamente (comentado para desenvolvimento)
+// migrate(db, { migrationsFolder: './drizzle' });
 
 export { users, refreshTokens };

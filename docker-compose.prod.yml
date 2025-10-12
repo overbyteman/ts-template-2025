@@ -1,0 +1,59 @@
+version: '3.8'
+
+services:
+  # Auth Service - Production (External Services)
+  auth-prod:
+    build:
+      context: .
+      dockerfile: apps/auth/Dockerfile
+    container_name: ts-template-2025-auth-prod
+    ports:
+      - "3001:3001"
+    env_file:
+      - apps/auth/env.prod
+    volumes:
+      - auth_prod_logs:/app/logs
+    restart: always
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.auth-prod.rule=Host(`auth.example.com`)"
+      - "traefik.http.routers.auth-prod.entrypoints=websecure"
+      - "traefik.http.routers.auth-prod.tls=true"
+      - "traefik.http.routers.auth-prod.tls.certresolver=letsencrypt"
+      - "traefik.http.services.auth-prod.loadbalancer.server.port=3001"
+      - "traefik.http.routers.auth-prod.priority=1"
+
+  # Traefik for production (Load Balancer/Reverse Proxy)
+  traefik-prod:
+    image: traefik:v3.0
+    container_name: ts-template-2025-traefik-prod
+    command:
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+      - "--certificatesresolvers.letsencrypt.acme.tlschallenge=true"
+      - "--certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL}"
+      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
+      - "--log.level=WARN"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8080:8080"  # Traefik dashboard
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - letsencrypt_data:/letsencrypt
+    restart: always
+
+volumes:
+  auth_prod_logs:
+    driver: local
+  letsencrypt_data:
+    driver: local

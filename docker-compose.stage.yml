@@ -1,0 +1,104 @@
+version: '3.8'
+
+services:
+  # Auth Service - Staging (PostgreSQL)
+  auth-stage:
+    build:
+      context: .
+      dockerfile: apps/auth/Dockerfile
+    container_name: ts-template-2025-auth-stage
+    ports:
+      - "3001:3001"
+    env_file:
+      - apps/auth/env.stage
+    volumes:
+      - auth_stage_data:/app/data
+      - auth_stage_logs:/app/logs
+    networks:
+      - ts-template-stage-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.auth-stage.rule=Host(`auth-stage.example.com`)"
+      - "traefik.http.routers.auth-stage.entrypoints=web"
+      - "traefik.http.services.auth-stage.loadbalancer.server.port=3001"
+      - "traefik.http.routers.auth-stage.priority=1"
+
+  # PostgreSQL for staging
+  postgres-stage:
+    image: postgres:15-alpine
+    container_name: ts-template-2025-postgres-stage
+    environment:
+      - POSTGRES_DB=auth_stage
+      - POSTGRES_USER=auth_user
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+    volumes:
+      - postgres_stage_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    networks:
+      - ts-template-stage-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U auth_user -d auth_stage"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Redis for staging
+  redis-stage:
+    image: redis:7-alpine
+    container_name: ts-template-2025-redis-stage
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
+    volumes:
+      - redis_stage_data:/data
+    networks:
+      - ts-template-stage-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Traefik for staging
+  traefik-stage:
+    image: traefik:v3.0
+    container_name: ts-template-2025-traefik-stage
+    command:
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--log.level=INFO"
+    ports:
+      - "80:80"
+      - "8080:8080"  # Traefik dashboard
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - ts-template-stage-network
+    restart: unless-stopped
+
+volumes:
+  auth_stage_data:
+    driver: local
+  auth_stage_logs:
+    driver: local
+  postgres_stage_data:
+    driver: local
+  redis_stage_data:
+    driver: local
+
+networks:
+  ts-template-stage-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.23.0.0/16

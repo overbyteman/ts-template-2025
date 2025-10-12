@@ -1,0 +1,131 @@
+version: '3.8'
+
+services:
+  # Auth Service
+  auth:
+    build:
+      context: .
+      dockerfile: apps/auth/Dockerfile
+    container_name: ts-template-2025-auth
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=production
+      - PORT=3001
+      - LOG_LEVEL=info
+      - DATABASE_URL=file:./data/auth.db
+      - AUTH_SECRET=${AUTH_SECRET:-your-secret-key-here}
+      - JWT_SECRET=${JWT_SECRET:-your-jwt-secret-here}
+      - REFRESH_TOKEN_SECRET=${REFRESH_TOKEN_SECRET:-your-refresh-secret-here}
+    volumes:
+      - auth_data:/app/data
+      - auth_logs:/app/logs
+    networks:
+      - ts-template-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.auth.rule=Host(`auth.localhost`)"
+      - "traefik.http.routers.auth.entrypoints=web"
+      - "traefik.http.services.auth.loadbalancer.server.port=3001"
+
+  # Database (SQLite via volume)
+  # Note: SQLite is file-based, so we use volumes for persistence
+  # For production, consider using PostgreSQL or MySQL
+
+  # Reverse Proxy (Traefik) - Optional
+  traefik:
+    image: traefik:v3.0
+    container_name: ts-template-2025-traefik
+    command:
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+    ports:
+      - "80:80"
+      - "8080:8080"  # Traefik dashboard
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - ts-template-network
+    profiles:
+      - proxy
+
+  # Monitoring (Prometheus) - Optional
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: ts-template-2025-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    networks:
+      - ts-template-network
+    profiles:
+      - monitoring
+
+  # Logging (Grafana Loki) - Optional
+  loki:
+    image: grafana/loki:latest
+    container_name: ts-template-2025-loki
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./monitoring/loki-config.yml:/etc/loki/local-config.yaml
+      - loki_data:/loki
+    command: -config.file=/etc/loki/local-config.yaml
+    networks:
+      - ts-template-network
+    profiles:
+      - monitoring
+
+  # Visualization (Grafana) - Optional
+  grafana:
+    image: grafana/grafana:latest
+    container_name: ts-template-2025-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
+    networks:
+      - ts-template-network
+    profiles:
+      - monitoring
+
+volumes:
+  auth_data:
+    driver: local
+  auth_logs:
+    driver: local
+  prometheus_data:
+    driver: local
+  loki_data:
+    driver: local
+  grafana_data:
+    driver: local
+
+networks:
+  ts-template-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16

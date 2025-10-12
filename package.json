@@ -13,7 +13,18 @@
     "build": "nx run-many --target=build --all",
     "test": "nx run-many --target=test --all",
     "lint": "nx run-many --target=lint --all",
-    "serve": "nx serve"
+    "serve": "nx serve",
+    "docker:build": "./scripts/docker-build.sh",
+    "docker:run": "./scripts/docker-run.sh",
+    "docker:cleanup": "./scripts/docker-cleanup.sh",
+    "docker:local": "docker-compose -f docker-compose.local.yml up -d",
+    "docker:local:down": "docker-compose -f docker-compose.local.yml down",
+    "docker:dev": "docker-compose -f docker-compose.dev.yml up -d",
+    "docker:dev:down": "docker-compose -f docker-compose.dev.yml down",
+    "docker:stage": "docker-compose -f docker-compose.stage.yml up -d",
+    "docker:stage:down": "docker-compose -f docker-compose.stage.yml down",
+    "docker:prod": "docker-compose -f docker-compose.prod.yml up -d",
+    "docker:prod:down": "docker-compose -f docker-compose.prod.yml down"
   },
   "devDependencies": {
     "@nx/eslint-plugin": "^21.6.4",

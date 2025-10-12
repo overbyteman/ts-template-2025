@@ -1,0 +1,63 @@
+version: '3.8'
+
+services:
+  # Auth Service - Local (SQLite)
+  auth-local:
+    build:
+      context: .
+      dockerfile: apps/auth/Dockerfile.local
+    container_name: ts-template-2025-auth-local
+    ports:
+      - "3001:3001"
+    env_file:
+      - apps/auth/env.local
+    volumes:
+      - auth_local_data:/app/data
+      - auth_local_logs:/app/logs
+    networks:
+      - ts-template-local-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.auth-local.rule=Host(`localhost`)"
+      - "traefik.http.routers.auth-local.entrypoints=web"
+      - "traefik.http.services.auth-local.loadbalancer.server.port=3001"
+      - "traefik.http.routers.auth-local.priority=1"
+
+  # Traefik for local
+  traefik-local:
+    image: traefik:v3.0
+    container_name: ts-template-2025-traefik-local
+    command:
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--log.level=DEBUG"
+    ports:
+      - "80:80"
+      - "8080:8080"  # Traefik dashboard
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - ts-template-local-network
+    restart: unless-stopped
+
+volumes:
+  auth_local_data:
+    driver: local
+  auth_local_logs:
+    driver: local
+
+networks:
+  ts-template-local-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.22.0.0/16

@@ -1,0 +1,120 @@
+version: '3.8'
+
+services:
+  # Auth Service - Development (PostgreSQL)
+  auth-dev:
+    build:
+      context: .
+      dockerfile: apps/auth/Dockerfile.dev
+    container_name: ts-template-2025-auth-dev
+    ports:
+      - "3001:3001"
+    env_file:
+      - apps/auth/env.dev
+    volumes:
+      - ./apps/auth/src:/app/src:ro
+      - ./libs:/app/libs:ro
+      - auth_dev_data:/app/data
+      - auth_dev_logs:/app/logs
+      - /app/node_modules  # Anonymous volume to prevent overwriting
+    networks:
+      - ts-template-dev-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.auth-dev.rule=Host(`localhost`)"
+      - "traefik.http.routers.auth-dev.entrypoints=web"
+      - "traefik.http.services.auth-dev.loadbalancer.server.port=3001"
+      - "traefik.http.routers.auth-dev.priority=1"
+
+  # Database for development (PostgreSQL)
+  postgres:
+    image: postgres:15-alpine
+    container_name: ts-template-2025-postgres-dev
+    environment:
+      - POSTGRES_DB=auth_dev
+      - POSTGRES_USER=auth_user
+      - POSTGRES_PASSWORD=auth_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    networks:
+      - ts-template-dev-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U auth_user -d auth_dev"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Redis for caching and sessions
+  redis:
+    image: redis:7-alpine
+    container_name: ts-template-2025-redis-dev
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_dev_data:/data
+    networks:
+      - ts-template-dev-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Mailhog for email testing
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: ts-template-2025-mailhog-dev
+    ports:
+      - "1025:1025"  # SMTP
+      - "8025:8025"  # Web UI
+    networks:
+      - ts-template-dev-network
+    restart: unless-stopped
+
+  # Traefik for development
+  traefik-dev:
+    image: traefik:v3.0
+    container_name: ts-template-2025-traefik-dev
+    command:
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--log.level=DEBUG"
+    ports:
+      - "80:80"
+      - "8080:8080"  # Traefik dashboard
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - ts-template-dev-network
+    restart: unless-stopped
+
+volumes:
+  auth_dev_data:
+    driver: local
+  auth_dev_logs:
+    driver: local
+  postgres_dev_data:
+    driver: local
+  redis_dev_data:
+    driver: local
+
+networks:
+  ts-template-dev-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.21.0.0/16
