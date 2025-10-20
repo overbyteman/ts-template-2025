@@ -16,7 +16,7 @@
     "@opentelemetry/sdk-metrics": "^1.25.0",
     "@opentelemetry/resources": "^1.25.0",
     "@opentelemetry/semantic-conventions": "^1.25.0",
-    "pino": "^9.4.0",
+    "pino": "^10.1.0",
     "pino-pretty": "^11.2.2"
   },
   "devDependencies": {
