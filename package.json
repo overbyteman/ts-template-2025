@@ -43,7 +43,7 @@
     "@typescript-eslint/eslint-plugin": "^8.46.0",
     "@typescript-eslint/parser": "^8.46.0",
     "eslint": "^9.37.0",
-    "nx": "21.6.4",
+    "nx": "21.6.5",
     "typescript": "^5"
   },
   "dependencies": {
