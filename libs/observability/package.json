@@ -20,7 +20,7 @@
     "pino-pretty": "^11.2.2"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
+    "@types/node": "^24.8.1",
     "typescript": "^5.0.0"
   },
   "peerDependencies": {
